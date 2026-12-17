@@ -53,27 +53,45 @@ final class YtmBridge
 
             $nodeExe = $this->findNodeExecutable();
             $logFile = $this->baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'service.log';
-
             $errFile = $this->baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'service.err.log';
-            $psCmd = sprintf(
-                'Start-Process -FilePath %s -ArgumentList %s,%s -WorkingDirectory %s -WindowStyle Hidden -RedirectStandardOutput %s -RedirectStandardError %s',
-                escapeshellarg($nodeExe),
-                escapeshellarg($scriptPath),
-                escapeshellarg('--port=' . self::SERVICE_PORT),
-                escapeshellarg($this->serviceDir),
-                escapeshellarg($logFile),
-                escapeshellarg($errFile)
-            );
-            $fullCmd = 'powershell -NoProfile -NonInteractive -WindowStyle Hidden -Command ' . escapeshellarg($psCmd);
-            $proc = @proc_open($fullCmd, [
+            $launcherErrFile = $this->baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'service-launcher.err.log';
+
+            // Launch node.exe directly via proc_open (bypass_shell + command
+            // array). The previous PowerShell `Start-Process` detour failed in
+            // layers under Apache/php-cgi: nested escapeshellarg() quotes were
+            // stripped (paths with spaces split into two arguments), the
+            // bare `powershell`/`node` names did not resolve in the service
+            // PATH, and findNodeExecutable() only probed a hard-coded
+            // D:\Aplikasi\laragon path that does not exist on this machine.
+            // proc_open with bypass_shell hands CreateProcess the exact
+            // executable + argument array, needs no shell/PATH lookup, and
+            // redirects the child's stdout/stderr straight to the log files.
+            $command = [
+                $nodeExe,
+                $scriptPath,
+                '--port=' . self::SERVICE_PORT,
+            ];
+            $proc = @proc_open($command, [
                 0 => ['file', 'NUL', 'r'],
-                1 => ['file', 'NUL', 'w'],
-                2 => ['file', 'NUL', 'w'],
+                1 => ['file', $logFile, 'w'],
+                2 => ['file', $errFile, 'w'],
             ], $pipes, $this->serviceDir, null, ['bypass_shell' => true]);
             if (is_resource($proc)) {
-                @proc_close($proc);
+                // Do NOT proc_close() here: on Windows it blocks until the
+                // child exits, and the Node service is meant to keep running.
+                // The descriptors point at files/NUL (not pipes we read), so
+                // we simply release the handle; PHP cleans it up at request
+                // end without waiting, and the detached service stays alive.
+                foreach ($pipes ?? [] as $pipe) {
+                    if (is_resource($pipe)) {
+                        @fclose($pipe);
+                    }
+                }
             } else {
-                @exec($fullCmd);
+                @file_put_contents(
+                    $launcherErrFile,
+                    'proc_open gagal menjalankan: ' . implode(' ', $command) . PHP_EOL
+                );
             }
 
             $deadline = microtime(true) + 9.0;
@@ -85,7 +103,18 @@ final class YtmBridge
                 }
             }
 
-            throw new \RuntimeException('Gagal menyalakan Node YT Music service pada port ' . self::SERVICE_PORT . '.');
+            $detail = '';
+            foreach ([$launcherErrFile, $errFile] as $candidateLog) {
+                if (is_file($candidateLog)) {
+                    $tail = trim((string)@file_get_contents($candidateLog));
+                    if ($tail !== '') {
+                        $lines = explode("\n", trim($tail));
+                        $detail = ' Log terakhir: ' . implode(' ', array_slice($lines, -2));
+                        break;
+                    }
+                }
+            }
+            throw new \RuntimeException('Gagal menyalakan Node YT Music service pada port ' . self::SERVICE_PORT . '.' . $detail);
         } finally {
             if ($lockFp !== false) {
                 @flock($lockFp, LOCK_UN);
@@ -261,6 +290,27 @@ final class YtmBridge
     private function findNodeExecutable(): string
     {
         $candidates = [];
+
+        // Well-known install locations first. Under Apache/php-cgi the PATH
+        // is unreliable (no APPDATA/USERPROFILE, nvm shims unresolved), so
+        // absolute paths are the dependable source.
+        $programFiles = getenv('ProgramFiles') ?: 'C:\\Program Files';
+        $candidates[] = $programFiles . '\\nodejs\\node.exe';
+
+        $appData = getenv('APPDATA');
+        if ($appData !== false && $appData !== '') {
+            foreach (glob(rtrim($appData, '\\/') . '\\nvm\\*\\node.exe') ?: [] as $p) {
+                $candidates[] = $p;
+            }
+        }
+
+        foreach (glob('C:\\laragon\\bin\\nodejs\\*\\node.exe') ?: [] as $p) {
+            $candidates[] = $p;
+        }
+        if (is_file('C:\\laragon\\bin\\nodejs\\node.exe')) {
+            $candidates[] = 'C:\\laragon\\bin\\nodejs\\node.exe';
+        }
+
         $whereOut = [];
         @exec('where node 2>NUL', $whereOut);
         foreach ($whereOut as $line) {
@@ -268,19 +318,6 @@ final class YtmBridge
             if ($p !== '' && is_file($p)) {
                 $candidates[] = $p;
             }
-        }
-
-        $glob = glob('D:\\Aplikasi\\laragon\\bin\\nodejs\\*\\node.exe') ?: [];
-        rsort($glob);
-        foreach ($glob as $p) {
-            if (is_file($p)) {
-                $candidates[] = $p;
-            }
-        }
-
-        $direct = 'D:\\Aplikasi\\laragon\\bin\\nodejs\\node.exe';
-        if (is_file($direct)) {
-            $candidates[] = $direct;
         }
 
         $bestPath = '';
