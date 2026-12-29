@@ -2374,6 +2374,71 @@ function startMdnsResponder() {
 
 startMdnsResponder();
 
+function readJsonBody(req, maxBytes = 65536) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8').trim();
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleResolveTracks(body) {
+  const input = Array.isArray(body?.tracks) ? body.tracks.slice(0, 12) : [];
+  if (input.length === 0) {
+    return { ok: true, items: [] };
+  }
+
+  const settled = await Promise.allSettled(
+    input.map(async (reqItem) => {
+      const title = String(reqItem?.title || '').trim();
+      const artist = String(reqItem?.artist || '').trim();
+      const reason = String(reqItem?.reason || '').trim();
+      if (!title) return null;
+      const q = artist ? `${title} ${artist}` : title;
+      const searchRes = await handleSearch(new URLSearchParams({ q, type: 'song', limit: '4' }));
+      const candidates = (searchRes?.items || []).filter((it) => it && it.videoId);
+      if (candidates.length === 0) return null;
+
+      let best = candidates[0];
+      if (artist) {
+        const artistTok = artist.toLowerCase().split(/[,&•]/)[0].trim();
+        if (artistTok.length >= 2) {
+          const matched = candidates.find((c) => String(c.artist || '').toLowerCase().includes(artistTok));
+          if (matched) best = matched;
+        }
+      }
+      return { ...best, ai_reason: reason };
+    })
+  );
+
+  const items = [];
+  const seen = new Set();
+  for (const r of settled) {
+    if (r.status !== 'fulfilled' || !r.value || !r.value.videoId) continue;
+    if (seen.has(r.value.videoId)) continue;
+    seen.add(r.value.videoId);
+    items.push(r.value);
+  }
+  return { ok: true, items };
+}
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -2447,6 +2512,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && path === '/resolve_device') {
       return sendJson(res, 200, await handleResolveDevice(reqUrl.searchParams));
+    }
+    if (req.method === 'POST' && path === '/resolve_tracks') {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, await handleResolveTracks(body));
     }
 
     return sendJson(res, 404, { ok: false, error: 'Not found' });

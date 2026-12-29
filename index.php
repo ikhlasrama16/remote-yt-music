@@ -106,6 +106,7 @@ $isHost = Bootstrap::isHostAuthorized($db);
             <div id="searchTypeChips" class="chips">
                 <button class="chip active" type="button" data-type="song">Lagu</button>
                 <button class="chip" type="button" data-type="lyrics">🎤 Lirik</button>
+                <button class="chip" type="button" data-type="ai">✨ AI DJ</button>
                 <button class="chip" type="button" data-type="video">Video</button>
                 <button class="chip" type="button" data-type="playlist">Playlist</button>
                 <button class="chip" type="button" data-type="all">Semua</button>

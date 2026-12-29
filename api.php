@@ -142,6 +142,8 @@ try {
                     'detected_device_name' => $detectedDevice,
                     'is_host' => Bootstrap::isHostAuthorized($db),
                     'host_online' => $hostOnline,
+                    'ai_enabled' => $queue->groqClient()->isConfigured(),
+                    'ai_model' => $queue->groqClient()->model(),
                     'service' => $health ?? ['ok' => false, 'innertube_ready' => false],
                     'settings' => $settings,
                     'remaining_cooldown_ms' => $remCooldown,
@@ -153,7 +155,7 @@ try {
         case 'search': {
                 $q = trim((string)($_GET['q'] ?? ''));
                 $type = strtolower(trim((string)($_GET['type'] ?? 'song')));
-                if (!in_array($type, ['song', 'video', 'playlist', 'lyrics', 'all'], true)) {
+                if (!in_array($type, ['song', 'video', 'playlist', 'lyrics', 'ai', 'all'], true)) {
                     $type = 'song';
                 }
                 $limit = max(5, min(30, (int)($_GET['limit'] ?? 20)));
@@ -164,6 +166,40 @@ try {
 
                 $parsed = QueueEngine::parseYouTubeInput($q);
                 $activeMap = activeVideoIdMap($db);
+
+                if ($type === 'ai' && $parsed['kind'] === 'search') {
+                    $aiLimit = max(5, min(10, $limit));
+                    $cacheKey = 'ai_dj:v1:' . md5(strtolower($q)) . ':' . $aiLimit;
+                    $cachedAi = $db->getCachedApi($cacheKey);
+                    if ($cachedAi === null) {
+                        $tasteInsights = $queue->tasteEngine()->getInsights($queue->tasteEngine()->buildProfile(), 6);
+                        $bannedRows = $queue->listBannedSongs();
+                        $bannedTitles = array_map(
+                            static fn(array $b): string => trim((string)($b['title'] ?? '')) . (!empty($b['artist']) ? (' - ' . $b['artist']) : ''),
+                            array_slice($bannedRows, 0, 10)
+                        );
+                        $localHour = (int)gmdate('G', time() + 420 * 60);
+                        $aiRes = $queue->groqClient()->suggestFromPrompt($q, $tasteInsights, $bannedTitles, $aiLimit, $localHour);
+                        $resolved = $ytm->resolveTracks($aiRes['tracks']);
+                        $cachedAi = [
+                            'ai_mode' => $aiRes['mode'],
+                            'summary' => $aiRes['summary'],
+                            'items' => $resolved['items'] ?? [],
+                        ];
+                        if (!empty($cachedAi['items'])) {
+                            $db->putCachedApi($cacheKey, $cachedAi, 600);
+                        }
+                    }
+
+                    Bootstrap::jsonResponse([
+                        'ok' => true,
+                        'mode' => 'ai_dj',
+                        'type' => 'ai',
+                        'ai_mode' => $cachedAi['ai_mode'] ?? 'mood',
+                        'summary' => $cachedAi['summary'] ?? '',
+                        'items' => annotateQueueStatus($cachedAi['items'] ?? [], $activeMap, $queue),
+                    ]);
+                }
 
                 if ($parsed['kind'] === 'playlist') {
                     $plId = (string)$parsed['playlist_id'];
@@ -531,6 +567,8 @@ try {
                 Bootstrap::jsonResponse([
                     'ok' => true,
                     'lan_urls' => NetworkHelper::getLanUrls('/remote-yt-music/', (string)($settings['mdns_hostname'] ?? NetworkHelper::DEFAULT_HOSTNAME)),
+                    'ai_enabled' => $queue->groqClient()->isConfigured(),
+                    'ai_model' => $queue->groqClient()->model(),
                     'service' => $health ?? ['ok' => false, 'innertube_ready' => false],
                     'settings' => $settings,
                     'queue' => $queue->getQueueSnapshot($clientIp, true),
@@ -932,7 +970,7 @@ try {
                         'preset' => 'locked',
                     ];
                     $normMode = $modeMap[$reqMode] ?? $reqMode;
-                    if (in_array($normMode, ['same_vibe', 'last_request', 'artist_radio', 'locked'], true)) {
+                    if (in_array($normMode, ['same_vibe', 'last_request', 'artist_radio', 'ai_curator', 'locked'], true)) {
                         $psUpdates[] = 'autoradio_mode = :ar_mode';
                         $psParams[':ar_mode'] = $normMode;
                         $radioConfigChanged = true;
@@ -1007,6 +1045,23 @@ try {
                 $tzOffset = isset($_GET['tz_offset']) ? (int)$_GET['tz_offset'] : 420;
                 $activeMap = activeVideoIdMap($db);
                 $recap = $queue->getRecap($month !== '' ? $month : null, $tzOffset, $activeMap);
+
+                if ($queue->groqClient()->isConfigured() && (int)($recap['summary']['total_plays'] ?? 0) >= 5) {
+                    $playBucket = (int)floor((int)($recap['summary']['total_plays'] ?? 0) / 5);
+                    $topSig = md5(json_encode(array_slice($recap['top_songs'] ?? [], 0, 3)));
+                    $aiRecapKey = 'ai_recap:v1:' . ($recap['selected_month'] ?? 'all') . ':' . $playBucket . ':' . $topSig;
+                    $aiVibe = $db->getCachedApi($aiRecapKey);
+                    if ($aiVibe === null) {
+                        $aiVibe = $queue->groqClient()->generateRecapPersona($recap);
+                        if (is_array($aiVibe)) {
+                            $db->putCachedApi($aiRecapKey, $aiVibe, 86400);
+                        }
+                    }
+                    if (is_array($aiVibe) && !empty($aiVibe['title'])) {
+                        $recap['summary']['vibe'] = $aiVibe;
+                    }
+                }
+
                 Bootstrap::jsonResponse([
                     'ok' => true,
                     'recap' => $recap,

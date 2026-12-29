@@ -11,17 +11,24 @@ final class QueueEngine
     private Database $db;
     private YtmBridge $ytm;
     private TasteEngine $taste;
+    private GroqClient $groq;
 
     public function __construct(Database $db, YtmBridge $ytm)
     {
         $this->db = $db;
         $this->ytm = $ytm;
         $this->taste = new TasteEngine($db);
+        $this->groq = new GroqClient();
     }
 
     public function tasteEngine(): TasteEngine
     {
         return $this->taste;
+    }
+
+    public function groqClient(): GroqClient
+    {
+        return $this->groq;
     }
 
     public static function parseYouTubeInput(string $input): array
@@ -585,8 +592,53 @@ final class QueueEngine
         $pool = [];
         $poolSeenVids = [];
         $poolSeenKeys = [];
+
+        if ($mode === 'ai_curator' && $this->groq->isConfigured()) {
+            try {
+                $recentRows = $pdo->query("
+                    SELECT title, artist FROM queue_items
+                    WHERE status IN ('playing', 'played')
+                    ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END,
+                             COALESCE(played_at, created_at) DESC, id DESC
+                    LIMIT 6
+                ")->fetchAll();
+                $recentTitles = array_values(array_filter(array_map(static fn(array $r): string => trim((string)($r['title'] ?? '')), $recentRows)));
+                $localHour = (int)gmdate('G', time() + 420 * 60);
+                $aiPicks = $this->groq->curateAutoRadio(
+                    $recentRows,
+                    $this->taste->getInsights($profile, 6),
+                    $recentTitles,
+                    $localHour,
+                    max(5, $needed + 3)
+                );
+                if (!empty($aiPicks)) {
+                    $resolvedAi = $this->ytm->resolveTracks($aiPicks);
+                    foreach ($resolvedAi['items'] ?? [] as $track) {
+                        $vid = trim((string)($track['videoId'] ?? ''));
+                        if (!Bootstrap::isValidVideoId($vid) || isset($excludeIds[$vid]) || isset($poolSeenVids[$vid])) {
+                            continue;
+                        }
+                        $title = Bootstrap::cleanText((string)($track['title'] ?? 'YT Music Track'), 140);
+                        $artist = Bootstrap::cleanText((string)($track['artist'] ?? ''), 100);
+                        $songKey = self::normalizeSongKey($title, $artist);
+                        if ($songKey !== '' && (isset($excludeSongKeys[$songKey]) || isset($poolSeenKeys[$songKey]))) {
+                            continue;
+                        }
+                        $poolSeenVids[$vid] = true;
+                        if ($songKey !== '') {
+                            $poolSeenKeys[$songKey] = true;
+                        }
+                        $track['_seed_vid'] = $seedCandidates[0] ?? '';
+                        $pool[] = $track;
+                    }
+                }
+            } catch (\Throwable) {
+                // Gracefully fall back to standard YT Music Radio below.
+            }
+        }
+
         foreach ($seedCandidates as $seedVid) {
-            if (count($pool) >= max(18, $needed * 6)) {
+            if (count($pool) >= max(18, $needed * 6) || ($mode === 'ai_curator' && count($pool) >= $needed)) {
                 break;
             }
             if (!Bootstrap::isValidVideoId($seedVid)) {

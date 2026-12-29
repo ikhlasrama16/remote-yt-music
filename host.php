@@ -191,6 +191,7 @@ $lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/', (string)($hostSettings
                                     <option value="same_vibe">Otomatis: Genre &amp; Feel Lagu Terakhir</option>
                                     <option value="last_request">Ikuti Genre/Feel Request Terakhir</option>
                                     <option value="artist_radio">Fokus Artis &amp; Musisi Sejenis</option>
+                                    <option value="ai_curator">✨ AI Curator (Groq + Selera Ruangan)</option>
                                     <option value="locked" id="lockedModeOpt" style="display:none;">Dikunci ke Lagu Pilihan</option>
                                 </select>
                             </div>

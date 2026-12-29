@@ -360,6 +360,7 @@
             same_vibe: 'Genre & Feel Sama',
             last_request: 'Feel Request Terakhir',
             artist_radio: 'Artis Sejenis',
+            ai_curator: '✨ AI Curator (Groq)',
             locked: 'Terkunci'
         };
         var modeText = modeLabels[ps.autoradio_mode] || 'Genre & Feel Sama';
@@ -464,22 +465,34 @@
     function updateSearchPlaceholder() {
         if (state.searchType === 'lyrics') {
             el.searchInput.placeholder = 'Ketik potongan lirik lagu... (contoh: bila nanti saatnya telah tiba)';
+        } else if (state.searchType === 'ai') {
+            el.searchInput.placeholder = 'Ceritakan mood/vibe atau lagu yang lupa judulnya... (contoh: indie hujan sore santai)';
         } else {
             el.searchInput.placeholder = 'Cari lagu, artis, atau tempel link YouTube / YT Music / Playlist...';
         }
     }
 
-    function renderSearchItems(items, query) {
+    function renderSearchItems(items, query, meta) {
         if (!items || items.length === 0) {
             el.searchResults.innerHTML = '<div class="empty-box">' +
                 (state.searchType === 'lyrics'
                     ? 'Tidak ada lagu yang cocok dengan potongan lirik tersebut. Coba penggalan lirik lain.'
-                    : 'Tidak ada hasil ditemukan. Coba kata kunci lain.') +
+                    : (state.searchType === 'ai'
+                        ? 'AI DJ belum menemukan lagu yang cocok di YouTube Music. Coba deskripsi lain.'
+                        : 'Tidak ada hasil ditemukan. Coba kata kunci lain.')) +
             '</div>';
             return;
         }
 
-        el.searchResults.innerHTML = items.map(function (item) {
+        var bannerHtml = '';
+        if (meta && meta.mode === 'ai_dj' && meta.summary) {
+            var aiTag = meta.ai_mode === 'guess' ? '✨ Tebakan AI DJ' : '✨ Racikan AI DJ';
+            bannerHtml = '<div style="padding:10px 12px;margin-bottom:10px;border-radius:10px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.32);font-size:0.84rem;">' +
+                '<strong style="color:#93c5fd;">' + aiTag + ':</strong> ' + esc(meta.summary) +
+            '</div>';
+        }
+
+        el.searchResults.innerHTML = bannerHtml + items.map(function (item) {
             var isPl = !item.videoId && !!item.playlistId;
             var btnHtml = '';
             if (isPl) {
@@ -500,6 +513,8 @@
                     '<span class="badge badge-lyric-match">🎤 Cocok Lirik</span>' +
                     '<span class="track-lyric-quote">“' + highlightLyricSnippet(item.lyricSnippet, query) + '”</span>' +
                 '</div>';
+            } else if (item.ai_reason) {
+                snippetHtml = '<div style="font-size:0.74rem;color:#93c5fd;margin-top:3px;">✨ ' + esc(item.ai_reason) + '</div>';
             }
 
             return '<div class="track-row">' +
@@ -521,7 +536,9 @@
         el.searchResults.innerHTML = '<div class="empty-box">' +
             (state.searchType === 'lyrics'
                 ? '🎤 Mencari lagu &amp; mencocokkan lirik...'
-                : 'Mencari di YouTube Music...') +
+                : (state.searchType === 'ai'
+                    ? '✨ AI DJ sedang meracik rekomendasi sesuai mood &amp; selera ruangan...'
+                    : 'Mencari di YouTube Music...')) +
         '</div>';
 
         try {
@@ -546,7 +563,7 @@
                     el.searchResults.appendChild(extra);
                 }
             } else {
-                renderSearchItems(data.items || [], q);
+                renderSearchItems(data.items || [], q, data);
             }
         } catch (err) {
             el.searchResults.innerHTML = '<div class="empty-box" style="color:#fecaca;">' + esc(err.message) + '</div>';
@@ -572,6 +589,8 @@
             doSearch();
         } else if (state.searchType === 'lyrics') {
             el.searchResults.innerHTML = '<div class="empty-box">🎤 Ketik sepenggal lirik lagu yang kamu ingat di atas, kami akan mencarikan lagunya dan mencocokkan liriknya!</div>';
+        } else if (state.searchType === 'ai') {
+            el.searchResults.innerHTML = '<div class="empty-box">✨ Ketik suasana/mood (misal: <em>"lagu indie hujan sore santai"</em>) atau deskripsi lagu yang lupa judulnya, lalu tekan <strong>Cari</strong>!</div>';
         }
     });
 

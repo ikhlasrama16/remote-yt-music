@@ -698,18 +698,21 @@
             syncMuteUi();
             applyAudioVolume();
 
+            var aiStatus = data.ai_enabled
+                ? (' • AI Groq Aktif (' + (data.ai_model || 'llama') + ')')
+                : ' • AI Groq Nonaktif (isi GROQ_API_KEY di .env)';
             if (svc.ok && svc.innertube_ready) {
                 el.serviceStatusPill.className = 'pill online';
                 el.serviceStatusText.textContent = 'YT Music Service Aktif';
-                el.serviceDetailText.textContent = 'Node ytmusic-service aktif • PID ' + svc.pid + ' • Uptime ' + svc.uptime_seconds + 'd';
+                el.serviceDetailText.textContent = 'Node ytmusic-service aktif • PID ' + svc.pid + ' • Uptime ' + svc.uptime_seconds + 'd' + aiStatus;
             } else if (svc.ok) {
                 el.serviceStatusPill.className = 'pill';
                 el.serviceStatusText.textContent = 'Menyiapkan InnerTube...';
-                el.serviceDetailText.textContent = 'Node service berjalan, menunggu InnerTube siap...';
+                el.serviceDetailText.textContent = 'Node service berjalan, menunggu InnerTube siap...' + aiStatus;
             } else {
                 el.serviceStatusPill.className = 'pill';
                 el.serviceStatusText.textContent = 'Service Standby';
-                el.serviceDetailText.textContent = 'Service otomatis menyala saat pencarian / Auto-Radio dipanggil.';
+                el.serviceDetailText.textContent = 'Service otomatis menyala saat pencarian / Auto-Radio dipanggil.' + aiStatus;
             }
 
             if (populateInputs && !settingsPopulated) {

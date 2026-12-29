@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App;
 
+require_once __DIR__ . '/Env.php';
 require_once __DIR__ . '/NetworkHelper.php';
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/YtmBridge.php';
 require_once __DIR__ . '/TasteEngine.php';
+require_once __DIR__ . '/GroqClient.php';
 require_once __DIR__ . '/QueueEngine.php';
+
+Env::load();
 
 final class Bootstrap
 {

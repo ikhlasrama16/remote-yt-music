@@ -253,6 +253,24 @@ final class YtmBridge
         return $this->request('GET', '/set_mdns?host=' . rawurlencode($clean), 2, 250);
     }
 
+    public function resolveTracks(array $tracks): array
+    {
+        if (empty($tracks)) {
+            return ['ok' => true, 'items' => []];
+        }
+        $this->ensureRunning();
+        $payload = ['tracks' => array_slice(array_values($tracks), 0, 12)];
+        $res = $this->request('POST', '/resolve_tracks', 18, 2000, $payload);
+        if ($res !== null && ($res['error'] ?? '') === 'Not found') {
+            $this->restart();
+            $res = $this->request('POST', '/resolve_tracks', 18, 2000, $payload);
+        }
+        if ($res === null || !($res['ok'] ?? false)) {
+            throw new \RuntimeException($res['error'] ?? 'Gagal mencocokkan lagu AI di YouTube Music.');
+        }
+        return $res;
+    }
+
     public function resolveDeviceName(string $ip): ?array
     {
         $clean = preg_replace('/%\S+$/', '', trim($ip));
@@ -336,7 +354,7 @@ final class YtmBridge
         return $bestPath !== '' ? $bestPath : 'node';
     }
 
-    private function request(string $method, string $path, int $timeoutSec = 10, int $connectTimeoutMs = 2000): ?array
+    private function request(string $method, string $path, int $timeoutSec = 10, int $connectTimeoutMs = 2000, ?array $jsonBody = null): ?array
     {
         $url = 'http://' . self::SERVICE_HOST . ':' . self::SERVICE_PORT . $path;
         $ch = curl_init($url);
@@ -347,7 +365,10 @@ final class YtmBridge
             CURLOPT_TIMEOUT => $timeoutSec,
         ]);
         if ($method === 'POST') {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, '{}');
+            $encoded = $jsonBody !== null
+                ? json_encode($jsonBody, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                : '{}';
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $encoded ?: '{}');
             curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
         }
 
