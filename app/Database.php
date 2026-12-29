@@ -164,6 +164,17 @@ final class Database
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_playback_history_played_at ON playback_history (played_at);');
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_playback_history_video_outcome ON playback_history (video_id, outcome);');
 
+        $phCols = [];
+        foreach ($this->pdo->query('PRAGMA table_info(playback_history)')->fetchAll() as $col) {
+            $phCols[(string)($col['name'] ?? '')] = true;
+        }
+        if (!isset($phCols['listened_sec'])) {
+            $this->pdo->exec('ALTER TABLE playback_history ADD COLUMN listened_sec INTEGER DEFAULT NULL');
+        }
+        if (!isset($phCols['completion_pct'])) {
+            $this->pdo->exec('ALTER TABLE playback_history ADD COLUMN completion_pct INTEGER DEFAULT NULL');
+        }
+
         $this->pdo->exec("
             CREATE TABLE IF NOT EXISTS banned_songs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

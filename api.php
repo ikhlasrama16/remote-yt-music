@@ -256,8 +256,25 @@ try {
 
                 $activeMap = activeVideoIdMap($db);
                 $sections = $res['sections'] ?? [];
+                $tasteProfile = ($mood === 'for_you') ? $queue->tasteEngine()->buildProfile() : null;
                 foreach ($sections as &$sec) {
-                    $sec['items'] = annotateQueueStatus($sec['items'] ?? [], $activeMap, $queue);
+                    $secItems = $sec['items'] ?? [];
+                    if ($tasteProfile !== null && !empty($secItems)) {
+                        $hasSongs = false;
+                        foreach ($secItems as $it) {
+                            if (!empty($it['videoId'])) {
+                                $hasSongs = true;
+                                break;
+                            }
+                        }
+                        if ($hasSongs) {
+                            $secItems = $queue->tasteEngine()->rankCandidates($secItems, $tasteProfile, [
+                                'mode' => 'explore',
+                                'limit' => count($secItems),
+                            ]);
+                        }
+                    }
+                    $sec['items'] = annotateQueueStatus($secItems, $activeMap, $queue);
                 }
                 unset($sec);
 
@@ -266,6 +283,14 @@ try {
                     'mood' => $res['mood'] ?? $mood,
                     'seeds' => $seedVids,
                     'sections' => $sections,
+                ]);
+            }
+
+        case 'taste_profile': {
+                $profile = $queue->tasteEngine()->buildProfile();
+                Bootstrap::jsonResponse([
+                    'ok' => true,
+                    'profile' => $queue->tasteEngine()->getInsights($profile, 10),
                 ]);
             }
 

@@ -7,6 +7,7 @@ namespace App;
 require_once __DIR__ . '/NetworkHelper.php';
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/YtmBridge.php';
+require_once __DIR__ . '/TasteEngine.php';
 require_once __DIR__ . '/QueueEngine.php';
 
 final class Bootstrap

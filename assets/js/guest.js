@@ -604,10 +604,14 @@
                     } else {
                         btn = '<button class="btn btn-primary btn-sm add-track-btn" type="button" data-track=\'' + esc(JSON.stringify(item)) + '\'>+ Antrekan</button>';
                     }
+                    var reasonHtml = (!isPl && item.taste_reason)
+                        ? '<div style="font-size:0.71rem;color:#93c5fd;margin-bottom:5px;">✨ ' + esc(item.taste_reason) + '</div>'
+                        : '';
                     return '<div class="explore-card">' +
                         thumbTag(item.thumbnail || '', item.videoId, '') +
                         '<div class="explore-card-title">' + esc(item.title) + '</div>' +
                         '<div class="explore-card-sub">' + esc(item.artist || item.itemType || '') + '</div>' +
+                        reasonHtml +
                         btn +
                     '</div>';
                 }).join('');

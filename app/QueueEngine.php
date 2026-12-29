@@ -10,11 +10,18 @@ final class QueueEngine
 {
     private Database $db;
     private YtmBridge $ytm;
+    private TasteEngine $taste;
 
     public function __construct(Database $db, YtmBridge $ytm)
     {
         $this->db = $db;
         $this->ytm = $ytm;
+        $this->taste = new TasteEngine($db);
+    }
+
+    public function tasteEngine(): TasteEngine
+    {
+        return $this->taste;
     }
 
     public static function parseYouTubeInput(string $input): array
@@ -425,7 +432,8 @@ final class QueueEngine
             $cur->execute([':id' => $currentId]);
             $curRow = $cur->fetch() ?: null;
             if ($curRow) {
-                $this->recordPlaybackHistory($curRow, 'played', date('c'));
+                $prog = $this->estimatePlaybackProgress($state, $curRow, 'played', true);
+                $this->recordPlaybackHistory($curRow, 'played', date('c'), $prog['listened_sec'], $prog['completion_pct']);
             }
             return $curRow;
         }
@@ -435,11 +443,17 @@ final class QueueEngine
             $curRow = $pdo->prepare('SELECT * FROM queue_items WHERE id = :id');
             $curRow->execute([':id' => $currentId]);
             $curInfo = $curRow->fetch();
-            if ($curInfo && $doneStatus !== 'error') {
+
+            $validDone = in_array($doneStatus, ['played', 'skipped', 'error'], true) ? $doneStatus : 'played';
+            $prog = $curInfo
+                ? $this->estimatePlaybackProgress($state, $curInfo, $validDone, $fromNaturalEnd)
+                : ['listened_sec' => null, 'completion_pct' => null];
+
+            // Only seed Auto-Radio from songs that were actually enjoyed (played full or late-skipped >= 75%)
+            if ($curInfo && ($validDone === 'played' || ($validDone === 'skipped' && $prog['completion_pct'] !== null && $prog['completion_pct'] >= 75))) {
                 $lastSeedVideoId = (string)$curInfo['video_id'];
             }
 
-            $validDone = in_array($doneStatus, ['played', 'skipped', 'error'], true) ? $doneStatus : 'played';
             $playedAt = date('c');
             $pdo->prepare('
                 UPDATE queue_items
@@ -451,7 +465,7 @@ final class QueueEngine
                 ':id' => $currentId,
             ]);
             if ($curInfo) {
-                $this->recordPlaybackHistory($curInfo, $validDone, $playedAt);
+                $this->recordPlaybackHistory($curInfo, $validDone, $playedAt, $prog['listened_sec'], $prog['completion_pct']);
             }
             $pdo->prepare('DELETE FROM vote_skips WHERE queue_item_id = :id')->execute([':id' => $currentId]);
         }
@@ -554,14 +568,25 @@ final class QueueEngine
         $needed = max(1, $targetCount - $existingCount);
         $mode = (string)($state['autoradio_mode'] ?? 'same_vibe');
         $radioApiMode = $mode === 'artist_radio' ? 'artist_radio' : 'same_vibe';
-        $seedCandidates = $this->chooseSeedCandidates($state, $preferredSeedVideoId);
+        $profile = $this->taste->buildProfile();
+        $seedCandidates = $this->chooseSeedCandidates($state, $preferredSeedVideoId, $profile);
         $exclusions = $this->buildExclusionSet($settings['history_dedupe_limit']);
         $excludeIds = $exclusions['video_ids'];
         $excludeSongKeys = $exclusions['song_keys'];
 
-        $inserted = [];
+        $recentArtists = $pdo->query("
+            SELECT artist FROM queue_items
+            WHERE status IN ('playing', 'pending', 'played') AND artist != ''
+            ORDER BY CASE WHEN status = 'playing' THEN 0 WHEN status = 'pending' THEN 1 ELSE 2 END,
+                     COALESCE(played_at, created_at) DESC, id DESC
+            LIMIT 4
+        ")->fetchAll(PDO::FETCH_COLUMN);
+
+        $pool = [];
+        $poolSeenVids = [];
+        $poolSeenKeys = [];
         foreach ($seedCandidates as $seedVid) {
-            if (count($inserted) >= $needed) {
+            if (count($pool) >= max(18, $needed * 6)) {
                 break;
             }
             if (!Bootstrap::isValidVideoId($seedVid)) {
@@ -582,57 +607,75 @@ final class QueueEngine
                 continue;
             }
 
-            $ins = $pdo->prepare('
-                INSERT INTO queue_items (
-                    video_id, title, artist, album, duration_text, duration_sec, thumbnail_url,
-                    source_type, playlist_id, seed_video_id, status, requested_by, requested_ip, created_at
-                ) VALUES (
-                    :vid, :title, :artist, :album, :dtext, :dsec, :thumb,
-                    "autoradio", "", :seed, "pending", "Auto-Radio YT Music", "127.0.0.1", :at
-                )
-            ');
-
             foreach ($tracks as $track) {
-                if (count($inserted) >= $needed) {
-                    break;
-                }
                 $vid = trim((string)($track['videoId'] ?? ''));
-                if (!Bootstrap::isValidVideoId($vid) || $vid === $seedVid || isset($excludeIds[$vid])) {
+                if (!Bootstrap::isValidVideoId($vid) || $vid === $seedVid || isset($excludeIds[$vid]) || isset($poolSeenVids[$vid])) {
                     continue;
                 }
-
                 $title = Bootstrap::cleanText((string)($track['title'] ?? 'YT Music Track'), 140);
                 $artist = Bootstrap::cleanText((string)($track['artist'] ?? ''), 100);
                 $songKey = self::normalizeSongKey($title, $artist);
-                if ($songKey !== '' && isset($excludeSongKeys[$songKey])) {
+                if ($songKey !== '' && (isset($excludeSongKeys[$songKey]) || isset($poolSeenKeys[$songKey]))) {
                     continue;
                 }
-                $album = Bootstrap::cleanText((string)($track['album'] ?? ''), 100);
-                $dtext = Bootstrap::cleanText((string)($track['durationText'] ?? ''), 20);
-                $dsec = max(0, (int)($track['durationSec'] ?? 0));
-                $thumb = trim((string)($track['thumbnail'] ?? ''));
-                if ($thumb === '') {
-                    $thumb = 'https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg';
-                }
-
-                $ins->execute([
-                    ':vid' => $vid,
-                    ':title' => $title !== '' ? $title : 'Track ' . $vid,
-                    ':artist' => $artist,
-                    ':album' => $album,
-                    ':dtext' => $dtext,
-                    ':dsec' => $dsec,
-                    ':thumb' => $thumb,
-                    ':seed' => $seedVid,
-                    ':at' => date('c'),
-                ]);
-
-                $excludeIds[$vid] = true;
+                $poolSeenVids[$vid] = true;
                 if ($songKey !== '') {
-                    $excludeSongKeys[$songKey] = true;
+                    $poolSeenKeys[$songKey] = true;
                 }
-                $inserted[] = (array)$pdo->query('SELECT * FROM queue_items WHERE id = ' . (int)$pdo->lastInsertId())->fetch();
+                $track['_seed_vid'] = $seedVid;
+                $pool[] = $track;
             }
+        }
+
+        if (empty($pool)) {
+            return [];
+        }
+
+        $ranked = $this->taste->rankCandidates($pool, $profile, [
+            'mode' => 'autoradio',
+            'recent_artists' => $recentArtists,
+            'limit' => $needed,
+        ]);
+
+        $ins = $pdo->prepare('
+            INSERT INTO queue_items (
+                video_id, title, artist, album, duration_text, duration_sec, thumbnail_url,
+                source_type, playlist_id, seed_video_id, status, requested_by, requested_ip, created_at
+            ) VALUES (
+                :vid, :title, :artist, :album, :dtext, :dsec, :thumb,
+                "autoradio", "", :seed, "pending", "Auto-Radio YT Music", "127.0.0.1", :at
+            )
+        ');
+
+        $inserted = [];
+        foreach ($ranked as $track) {
+            if (count($inserted) >= $needed) {
+                break;
+            }
+            $vid = trim((string)($track['videoId'] ?? ''));
+            $title = Bootstrap::cleanText((string)($track['title'] ?? 'YT Music Track'), 140);
+            $artist = Bootstrap::cleanText((string)($track['artist'] ?? ''), 100);
+            $album = Bootstrap::cleanText((string)($track['album'] ?? ''), 100);
+            $dtext = Bootstrap::cleanText((string)($track['durationText'] ?? ''), 20);
+            $dsec = max(0, (int)($track['durationSec'] ?? 0));
+            $thumb = trim((string)($track['thumbnail'] ?? ''));
+            if ($thumb === '') {
+                $thumb = 'https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg';
+            }
+
+            $ins->execute([
+                ':vid' => $vid,
+                ':title' => $title !== '' ? $title : 'Track ' . $vid,
+                ':artist' => $artist,
+                ':album' => $album,
+                ':dtext' => $dtext,
+                ':dsec' => $dsec,
+                ':thumb' => $thumb,
+                ':seed' => (string)($track['_seed_vid'] ?? ''),
+                ':at' => date('c'),
+            ]);
+
+            $inserted[] = (array)$pdo->query('SELECT * FROM queue_items WHERE id = ' . (int)$pdo->lastInsertId())->fetch();
         }
 
         return $inserted;
@@ -716,10 +759,15 @@ final class QueueEngine
             $prevStmt->execute([':id' => $state['current_queue_id']]);
             $prevRow = $prevStmt->fetch();
             $playedAt = date('c');
-            $pdo->prepare("UPDATE queue_items SET status = 'played', played_at = :at WHERE id = :id AND status = 'playing'")
-                ->execute([':at' => $playedAt, ':id' => $state['current_queue_id']]);
             if ($prevRow) {
-                $this->recordPlaybackHistory($prevRow, 'played', $playedAt);
+                $prog = $this->estimatePlaybackProgress($state, $prevRow, 'played', false);
+                $prevOutcome = ($prog['completion_pct'] !== null && $prog['completion_pct'] < 65) ? 'skipped' : 'played';
+                $pdo->prepare("UPDATE queue_items SET status = :st, played_at = :at WHERE id = :id AND status = 'playing'")
+                    ->execute([':st' => $prevOutcome, ':at' => $playedAt, ':id' => $state['current_queue_id']]);
+                $this->recordPlaybackHistory($prevRow, $prevOutcome, $playedAt, $prog['listened_sec'], $prog['completion_pct']);
+            } else {
+                $pdo->prepare("UPDATE queue_items SET status = 'played', played_at = :at WHERE id = :id AND status = 'playing'")
+                    ->execute([':at' => $playedAt, ':id' => $state['current_queue_id']]);
             }
             $pdo->prepare('DELETE FROM vote_skips WHERE queue_item_id = :id')->execute([':id' => $state['current_queue_id']]);
         }
@@ -1032,11 +1080,12 @@ final class QueueEngine
         ];
     }
 
-    private function chooseSeedCandidates(array $state, string $preferredSeedVideoId): array
+    private function chooseSeedCandidates(array $state, string $preferredSeedVideoId, ?array $profile = null): array
     {
         $pdo = $this->db->pdo();
         $mode = (string)($state['autoradio_mode'] ?? 'same_vibe');
         $lockedSeed = (string)($state['autoradio_seed_video_id'] ?? '');
+        $suppressedVids = $profile['suppressed_video_ids'] ?? [];
 
         $candidates = [];
 
@@ -1045,7 +1094,7 @@ final class QueueEngine
         } elseif ($mode === 'last_request') {
             $lastHuman = $pdo->query("
                 SELECT video_id FROM queue_items
-                WHERE source_type IN ('request', 'playlist') AND status IN ('playing', 'played', 'skipped')
+                WHERE source_type IN ('request', 'playlist') AND status IN ('playing', 'played')
                 ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, COALESCE(played_at, created_at) DESC, id DESC
                 LIMIT 3
             ")->fetchAll(PDO::FETCH_COLUMN);
@@ -1054,33 +1103,44 @@ final class QueueEngine
             }
         }
 
-        // Primary continuity: preferred track (track that just finished or is playing now) -> playing -> most recent played.
-        if ($preferredSeedVideoId !== '') {
+        // Primary continuity: preferred track (track that just finished or is playing now) -> playing -> most recent played (excluding skipped).
+        if ($preferredSeedVideoId !== '' && !isset($suppressedVids[$preferredSeedVideoId])) {
             $candidates[] = $preferredSeedVideoId;
         }
 
         $playingVid = $pdo->query("SELECT video_id FROM queue_items WHERE status = 'playing' LIMIT 1")->fetchColumn();
-        if ($playingVid) {
+        if ($playingVid && !isset($suppressedVids[(string)$playingVid])) {
             $candidates[] = (string)$playingVid;
         }
 
         $recentPlayed = $pdo->query("
             SELECT video_id FROM queue_items
-            WHERE status IN ('played', 'skipped')
+            WHERE status = 'played'
             ORDER BY COALESCE(played_at, created_at) DESC, id DESC
             LIMIT 4
         ")->fetchAll(PDO::FETCH_COLUMN);
         foreach ($recentPlayed as $vid) {
-            $candidates[] = (string)$vid;
+            if (!isset($suppressedVids[(string)$vid])) {
+                $candidates[] = (string)$vid;
+            }
         }
 
         $lastReq = $pdo->query("
             SELECT video_id FROM queue_items
-            WHERE source_type IN ('request', 'playlist') AND status != 'error'
+            WHERE source_type IN ('request', 'playlist') AND status IN ('playing', 'played', 'pending')
             ORDER BY id DESC LIMIT 2
         ")->fetchAll(PDO::FETCH_COLUMN);
         foreach ($lastReq as $vid) {
-            $candidates[] = (string)$vid;
+            if (!isset($suppressedVids[(string)$vid])) {
+                $candidates[] = (string)$vid;
+            }
+        }
+
+        if ($profile !== null) {
+            $favSeeds = $this->taste->pickFavoriteSeedVideoIds($profile, $candidates, [], 2);
+            foreach ($favSeeds as $vid) {
+                $candidates[] = $vid;
+            }
         }
 
         $candidates = array_values(array_unique(array_filter($candidates, static fn(string $v): bool => Bootstrap::isValidVideoId($v))));
@@ -1497,8 +1557,54 @@ final class QueueEngine
         ];
     }
 
-    private function recordPlaybackHistory(array $item, string $outcome, string $playedAt): void
+    private function estimatePlaybackProgress(array $state, array $item, string $outcome, bool $fromNaturalEnd): array
     {
+        $dur = max(0, (int)($item['duration_sec'] ?? 0));
+        if ($outcome === 'error') {
+            return ['listened_sec' => 0, 'completion_pct' => 0];
+        }
+        if ($fromNaturalEnd && $outcome === 'played') {
+            return [
+                'listened_sec' => $dur > 0 ? $dur : null,
+                'completion_pct' => 100,
+            ];
+        }
+
+        $rawTime = max(0.0, (float)($state['playback_time'] ?? 0.0));
+        $updatedMs = (int)($state['updated_at_ms'] ?? 0);
+        if (!empty($state['is_playing']) && $updatedMs > 0) {
+            $nowMs = (int)floor(microtime(true) * 1000);
+            $driftSec = ($nowMs - $updatedMs) / 1000.0;
+            if ($driftSec > 0.0 && $driftSec < 15.0) {
+                $rawTime += $driftSec;
+            }
+        }
+
+        if ($outcome === 'played' && $rawTime <= 0.0) {
+            return [
+                'listened_sec' => $dur > 0 ? $dur : null,
+                'completion_pct' => 100,
+            ];
+        }
+
+        $listened = (int)round($rawTime);
+        if ($dur > 0 && $listened > $dur) {
+            $listened = $dur;
+        }
+        $pct = $dur > 0 ? max(0, min(100, (int)round(($listened / $dur) * 100))) : null;
+        return [
+            'listened_sec' => max(0, $listened),
+            'completion_pct' => $pct,
+        ];
+    }
+
+    private function recordPlaybackHistory(
+        array $item,
+        string $outcome,
+        string $playedAt,
+        ?int $listenedSec = null,
+        ?int $completionPct = null
+    ): void {
         $vid = trim((string)($item['video_id'] ?? ''));
         if ($vid === '') {
             return;
@@ -1507,10 +1613,10 @@ final class QueueEngine
         $this->db->pdo()->prepare('
             INSERT INTO playback_history (
                 queue_item_id, video_id, title, artist, album, duration_sec, thumbnail_url,
-                source_type, outcome, requested_by, requested_ip, played_at
+                source_type, outcome, requested_by, requested_ip, played_at, listened_sec, completion_pct
             ) VALUES (
                 :qid, :vid, :title, :artist, :album, :dsec, :thumb,
-                :stype, :outcome, :rby, :rip, :pat
+                :stype, :outcome, :rby, :rip, :pat, :lsec, :cpct
             )
         ')->execute([
             ':qid' => isset($item['id']) ? (int)$item['id'] : null,
@@ -1522,9 +1628,11 @@ final class QueueEngine
             ':thumb' => (string)($item['thumbnail_url'] ?? ''),
             ':stype' => (string)($item['source_type'] ?? 'request'),
             ':outcome' => $validOutcome,
-            ':rby' => (string)($item['requested_by'] ?? 'Teman'),
+            ':rby' => (string)($item['requested_by'] ?? 'Device'),
             ':rip' => (string)($item['requested_ip'] ?? '127.0.0.1'),
             ':pat' => $playedAt !== '' ? $playedAt : date('c'),
+            ':lsec' => $listenedSec,
+            ':cpct' => $completionPct,
         ]);
     }
 
@@ -1828,21 +1936,27 @@ final class QueueEngine
     {
         $pdo = $this->db->pdo();
         $banned = $this->loadBannedSets();
+        $profile = $this->taste->buildProfile();
+        $suppressedVids = $profile['suppressed_video_ids'] ?? [];
+        $tracksProfile = $profile['tracks'] ?? [];
         $seeds = [];
         $seenVids = [];
         $seenArtists = [];
 
-        $consider = function (array $row) use (&$seeds, &$seenVids, &$seenArtists, $banned): bool {
+        $consider = function (array $row) use (&$seeds, &$seenVids, &$seenArtists, $banned, $suppressedVids, $tracksProfile): bool {
             $vid = trim((string)($row['video_id'] ?? ''));
             $title = (string)($row['title'] ?? '');
             $artist = (string)($row['artist'] ?? '');
-            if (!Bootstrap::isValidVideoId($vid) || isset($seenVids[$vid])) {
+            if (!Bootstrap::isValidVideoId($vid) || isset($seenVids[$vid]) || isset($suppressedVids[$vid])) {
                 return false;
             }
             if ($this->matchesBannedSets($banned, $vid, $title, $artist)) {
                 return false;
             }
-            $artistNorm = function_exists('mb_strtolower') ? mb_strtolower(trim(explode('•', $artist)[0]), 'UTF-8') : strtolower(trim(explode('•', $artist)[0]));
+            if (isset($tracksProfile[$vid]) && (float)$tracksProfile[$vid]['score'] < -0.5) {
+                return false;
+            }
+            $artistNorm = TasteEngine::extractPrimaryArtist($artist);
             if (count($seeds) >= 1 && $artistNorm !== '' && isset($seenArtists[$artistNorm])) {
                 return false;
             }
@@ -1873,6 +1987,18 @@ final class QueueEngine
         foreach ($recentQueue as $row) {
             if ($consider($row)) {
                 return $seeds;
+            }
+        }
+
+        // Fill remaining seed slot with room's top time-decayed favorite track from a distinct artist
+        $favSeeds = $this->taste->pickFavoriteSeedVideoIds($profile, array_keys($seenVids), array_keys($seenArtists), 2 - count($seeds));
+        foreach ($favSeeds as $fvid) {
+            if (!isset($banned['video_ids'][$fvid])) {
+                $seeds[] = $fvid;
+                $seenVids[$fvid] = true;
+                if (count($seeds) >= 2) {
+                    return $seeds;
+                }
             }
         }
 
