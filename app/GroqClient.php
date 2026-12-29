@@ -13,9 +13,9 @@ namespace App;
 final class GroqClient
 {
     public const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-    public const DEFAULT_MODEL = 'openai/gpt-oss-120b';
-    public const FALLBACK_MODEL = 'openai/gpt-oss-20b';
-    public const SECONDARY_FALLBACK_MODEL = 'qwen/qwen3.8-27b';
+    public const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
+    public const FALLBACK_MODEL = 'openai/gpt-oss-120b';
+    public const SECONDARY_FALLBACK_MODEL = 'openai/gpt-oss-20b';
 
     private string $apiKey;
     private string $model;
@@ -252,16 +252,20 @@ final class GroqClient
         $lastErr = '';
 
         foreach ($models as $idx => $modelName) {
+            $isReasoningModel = str_contains($modelName, 'gpt-oss');
             $payload = [
                 'model' => $modelName,
                 'temperature' => $temperature,
-                'max_tokens' => $maxTokens,
+                'max_tokens' => $isReasoningModel ? max($maxTokens, 2048) : $maxTokens,
                 'response_format' => ['type' => 'json_object'],
                 'messages' => [
                     ['role' => 'system', 'content' => $systemPrompt],
                     ['role' => 'user', 'content' => $userPrompt],
                 ],
             ];
+            if ($isReasoningModel) {
+                $payload['reasoning_effort'] = 'low';
+            }
 
             $ch = curl_init(self::API_URL);
             curl_setopt_array($ch, [
