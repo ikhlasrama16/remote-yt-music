@@ -1,14 +1,25 @@
+import { execFile } from 'node:child_process';
+import dgram from 'node:dgram';
 import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
 import { URL } from 'node:url';
+import { promisify } from 'node:util';
 import { Innertube, UniversalCache } from 'youtubei.js';
 
+const execFileAsync = promisify(execFile);
+
 let port = 47831;
+let mdnsAliasLabel = 'jdi-pc';
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--port=')) {
     const parsed = Number.parseInt(arg.slice(7), 10);
     if (Number.isFinite(parsed) && parsed > 1024 && parsed < 65535) {
       port = parsed;
     }
+  } else if (arg.startsWith('--mdns-host=')) {
+    const clean = arg.slice(12).trim().toLowerCase().replace(/\.local\.?$/i, '').replace(/[^a-z0-9-]/g, '').slice(0, 32);
+    if (clean) mdnsAliasLabel = clean;
   }
 }
 
@@ -1865,6 +1876,504 @@ async function handleSearchByLyrics(params) {
   return { ok: true, items: finalItems };
 }
 
+const deviceNameCache = new Map();
+const devicePending = new Map();
+
+function cleanDeviceLabel(raw) {
+  let s = String(raw || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  s = s.replace(/\.local\.?$/i, '').replace(/\s+/g, ' ').replace(/^[-_.]+|[-_.]+$/g, '');
+  if (!s) return '';
+  const low = s.toLowerCase();
+  if (low === 'localhost' || low === 'teman' || low.includes('in-addr') || low === 'arpa') return '';
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return '';
+  return s.slice(0, 32);
+}
+
+function readDnsWireName(buf, startOffset) {
+  const labels = [];
+  let offset = startOffset;
+  let endOffset = -1;
+  let jumps = 0;
+
+  while (offset >= 0 && offset < buf.length && jumps < 12) {
+    const len = buf[offset];
+    if (len === 0) {
+      if (endOffset === -1) endOffset = offset + 1;
+      return { name: labels.join('.'), nextOffset: endOffset };
+    }
+    if ((len & 0xc0) === 0xc0) {
+      if (offset + 1 >= buf.length) return null;
+      if (endOffset === -1) endOffset = offset + 2;
+      offset = ((len & 0x3f) << 8) | buf[offset + 1];
+      jumps++;
+      continue;
+    }
+    if (len > 63 || offset + 1 + len > buf.length) return null;
+    labels.push(buf.subarray(offset + 1, offset + 1 + len).toString('utf8'));
+    offset += 1 + len;
+  }
+  return null;
+}
+
+function probeNetBiosName(ip, timeoutMs = 650) {
+  return new Promise((resolve) => {
+    let sock;
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { sock?.close(); } catch {}
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    timer.unref?.();
+
+    try {
+      sock = dgram.createSocket('udp4');
+      sock.unref?.();
+      // NetBIOS Node Status wildcard '*' query packet on UDP/137
+      const pkt = Buffer.from([
+        0xab, 0xcd, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x20, 0x43, 0x4b, ...Array(30).fill(0x41), 0x00,
+        0x00, 0x21, 0x00, 0x01,
+      ]);
+      sock.on('message', (msg) => {
+        if (msg.length < 57) return finish(null);
+        const count = msg[56];
+        let off = 57;
+        let fallback = null;
+        for (let i = 0; i < count && off + 18 <= msg.length; i++) {
+          const rawName = msg.subarray(off, off + 15).toString('latin1');
+          const suffix = msg[off + 15];
+          const flags = msg.readUInt16BE(off + 16);
+          const isGroup = (flags & 0x8000) !== 0;
+          if (!isGroup) {
+            const clean = cleanDeviceLabel(rawName);
+            if (clean) {
+              if (suffix === 0x00 || suffix === 0x20) return finish(clean);
+              if (!fallback) fallback = clean;
+            }
+          }
+          off += 18;
+        }
+        finish(fallback);
+      });
+      sock.on('error', () => finish(null));
+      sock.send(pkt, 137, ip, (err) => {
+        if (err) finish(null);
+      });
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+function normalizeIpAddress(raw) {
+  let s = String(raw || '').trim().replace(/%\S+$/, '');
+  if (s.toLowerCase().startsWith('::ffff:')) {
+    const tail = s.slice(7);
+    if (net.isIPv4(tail)) s = tail;
+  }
+  return s;
+}
+
+function expandIpv6Hex(ip) {
+  if (!net.isIPv6(ip)) return '';
+  const halves = ip.toLowerCase().split('::');
+  if (halves.length > 2) return '';
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (missing < 0) return '';
+  const groups = [...left, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...right];
+  if (groups.length !== 8) return '';
+  return groups.map((g) => g.padStart(4, '0')).join('');
+}
+
+function isOwnHostIp(ip) {
+  const norm = normalizeIpAddress(ip);
+  if (!norm) return false;
+  if (norm === '127.0.0.1' || norm === '::1') return true;
+  const hex = expandIpv6Hex(norm);
+  const ifaces = os.networkInterfaces();
+  for (const entries of Object.values(ifaces)) {
+    for (const info of entries || []) {
+      const addr = normalizeIpAddress(info.address);
+      if (addr === norm) return true;
+      if (hex && expandIpv6Hex(addr) === hex) return true;
+    }
+  }
+  return false;
+}
+
+function buildReverseArpaLabels(ip) {
+  if (net.isIPv4(ip)) {
+    return [...ip.split('.').reverse(), 'in-addr', 'arpa'];
+  }
+  const hex = expandIpv6Hex(ip);
+  if (hex.length === 32) {
+    return [...hex.split('').reverse(), 'ip6', 'arpa'];
+  }
+  return null;
+}
+
+async function resolveIpv4FromIpv6Neighbor(ip6) {
+  const targetHex = expandIpv6Hex(ip6);
+  if (!targetHex) return '';
+  try {
+    const [n6, n4] = await Promise.all([
+      execFileAsync('netsh', ['interface', 'ipv6', 'show', 'neighbors'], { timeout: 900, windowsHide: true }),
+      execFileAsync('arp', ['-a'], { timeout: 900, windowsHide: true }),
+    ]);
+    let mac = '';
+    for (const line of String(n6.stdout || '').split(/\r?\n/)) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length >= 2 && net.isIPv6(parts[0]) && expandIpv6Hex(parts[0]) === targetHex) {
+        const cand = parts[1].toLowerCase().replace(/:/g, '-');
+        if (/^[0-9a-f]{2}(-[0-9a-f]{2}){5}$/.test(cand) && cand !== '00-00-00-00-00-00' && cand !== 'ff-ff-ff-ff-ff-ff') {
+          mac = cand;
+          break;
+        }
+      }
+    }
+    if (!mac) return '';
+    for (const line of String(n4.stdout || '').split(/\r?\n/)) {
+      const m = line.trim().match(/^(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\s+/i);
+      if (m && m[2].toLowerCase() === mac && !m[1].endsWith('.255') && !m[1].startsWith('224.') && !m[1].startsWith('239.')) {
+        return m[1];
+      }
+    }
+  } catch {
+    // Ignore neighbor lookup errors.
+  }
+  return '';
+}
+
+function probeMdnsPtrName(ip, timeoutMs = 700) {
+  return new Promise((resolve) => {
+    const revLabels = buildReverseArpaLabels(ip);
+    if (!revLabels) return resolve(null);
+
+    const sockets = [];
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const s of sockets) {
+        try { s.close(); } catch {}
+      }
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    timer.unref?.();
+
+    try {
+      const qname = Buffer.concat([
+        ...revLabels.map((lbl) => {
+          const b = Buffer.from(lbl, 'ascii');
+          return Buffer.concat([Buffer.from([b.length]), b]);
+        }),
+        Buffer.from([0]),
+      ]);
+      const header = Buffer.from([
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      ]);
+      const qtail = Buffer.from([0x00, 0x0c, 0x00, 0x01]);
+      const pkt = Buffer.concat([header, qname, qtail]);
+
+      const onMsg = (msg) => {
+        if (msg.length < 12) return;
+        const qd = msg.readUInt16BE(4);
+        const rrTotal = msg.readUInt16BE(6) + msg.readUInt16BE(8) + msg.readUInt16BE(10);
+        let off = 12;
+        for (let i = 0; i < qd; i++) {
+          const qn = readDnsWireName(msg, off);
+          if (!qn || qn.nextOffset + 4 > msg.length) return;
+          off = qn.nextOffset + 4;
+        }
+        for (let i = 0; i < rrTotal; i++) {
+          const rn = readDnsWireName(msg, off);
+          if (!rn || rn.nextOffset + 10 > msg.length) return;
+          off = rn.nextOffset;
+          const rtype = msg.readUInt16BE(off);
+          const rdlen = msg.readUInt16BE(off + 8);
+          off += 10;
+          if (off + rdlen > msg.length) return;
+          if (rtype === 12) {
+            const target = readDnsWireName(msg, off);
+            if (target?.name) {
+              const firstLabel = cleanDeviceLabel(target.name.split('.')[0]);
+              if (firstLabel) return finish(firstLabel);
+            }
+          }
+          off += rdlen;
+        }
+      };
+
+      const sock4 = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      sockets.push(sock4);
+      sock4.unref?.();
+      sock4.on('message', onMsg);
+      sock4.on('error', () => {});
+      sock4.bind(0, () => {
+        try { sock4.send(pkt, 5353, '224.0.0.251'); } catch {}
+        if (net.isIPv4(ip)) {
+          try { sock4.send(pkt, 5353, ip); } catch {}
+        }
+      });
+
+      if (net.isIPv6(ip)) {
+        const sock6 = dgram.createSocket({ type: 'udp6', reuseAddr: true });
+        sockets.push(sock6);
+        sock6.unref?.();
+        sock6.on('message', onMsg);
+        sock6.on('error', () => {});
+        sock6.bind(0, () => {
+          try { sock6.send(pkt, 5353, 'ff02::fb'); } catch {}
+          try { sock6.send(pkt, 5353, ip); } catch {}
+        });
+      }
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function handleResolveDevice(params) {
+  const ip = normalizeIpAddress(params.get('ip') || '');
+  if (!ip || net.isIP(ip) === 0 || ip === '0.0.0.0') {
+    return { ok: true, ip, name: '', source: '', cached: false };
+  }
+
+  if (isOwnHostIp(ip)) {
+    const localName = mdnsAliasLabel || cleanDeviceLabel(os.hostname()) || 'Host PC';
+    return { ok: true, ip, name: localName, source: 'local', cached: false };
+  }
+
+  const now = Date.now();
+  const hit = deviceNameCache.get(ip);
+  if (hit && hit.expiresAt > now) {
+    return { ok: true, ip, name: hit.name, source: hit.source, cached: true };
+  }
+
+  if (!devicePending.has(ip)) {
+    const p = (async () => {
+      let nbName = null;
+      let mdnsName = null;
+
+      if (net.isIPv4(ip)) {
+        [nbName, mdnsName] = await Promise.all([
+          probeNetBiosName(ip, 650),
+          probeMdnsPtrName(ip, 700),
+        ]);
+      } else {
+        const [mdns6, peerIp4] = await Promise.all([
+          probeMdnsPtrName(ip, 700),
+          resolveIpv4FromIpv6Neighbor(ip),
+        ]);
+        mdnsName = mdns6;
+        if (!mdnsName && peerIp4) {
+          const [nb4, mdns4] = await Promise.all([
+            probeNetBiosName(peerIp4, 550),
+            probeMdnsPtrName(peerIp4, 550),
+          ]);
+          mdnsName = mdns4;
+          nbName = nb4;
+        }
+      }
+
+      const name = mdnsName || nbName || '';
+      const source = mdnsName ? 'mdns' : (nbName ? 'netbios' : '');
+      const ttlMs = name ? 1800000 : 180000;
+      if (deviceNameCache.size > 500) {
+        const firstKey = deviceNameCache.keys().next().value;
+        if (firstKey) deviceNameCache.delete(firstKey);
+      }
+      deviceNameCache.set(ip, { name, source, expiresAt: Date.now() + ttlMs });
+      return { name, source };
+    })().finally(() => {
+      devicePending.delete(ip);
+    });
+    devicePending.set(ip, p);
+  }
+
+  const resolved = await devicePending.get(ip);
+  return { ok: true, ip, name: resolved.name, source: resolved.source, cached: false };
+}
+
+function sanitizeMdnsAlias(raw) {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.local\.?$/i, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  if (!clean || clean === 'localhost') return '';
+  return clean;
+}
+
+function encodeDnsName(name) {
+  const parts = String(name || '').replace(/\.$/, '').split('.').filter(Boolean);
+  return Buffer.concat([
+    ...parts.map((p) => {
+      const b = Buffer.from(p, 'utf8');
+      return Buffer.concat([Buffer.from([b.length]), b]);
+    }),
+    Buffer.from([0]),
+  ]);
+}
+
+function ipv6ToWireBytes(ip) {
+  const hex = expandIpv6Hex(normalizeIpAddress(ip));
+  if (hex.length !== 32) return null;
+  return Buffer.from(hex, 'hex');
+}
+
+function getPhysicalHostIps() {
+  const v4 = [];
+  const v6 = [];
+  for (const [ifName, entries] of Object.entries(os.networkInterfaces())) {
+    if (/vethernet|wsl|hyper-v|vmware|virtualbox|loopback|bluetooth|local area connection\*/i.test(ifName)) {
+      continue;
+    }
+    const list = entries || [];
+    const hasVirtualV4 = list.some((e) => e.family === 'IPv4' && (e.address === '192.168.56.1' || e.address === '192.168.32.1'));
+    const hasRealV4 = list.some((e) => e.family === 'IPv4' && !e.internal && !e.address.startsWith('169.254.') && e.address !== '192.168.56.1' && e.address !== '192.168.32.1');
+    if (hasVirtualV4 || !hasRealV4) continue;
+    for (const e of list) {
+      if (e.internal) continue;
+      if (e.family === 'IPv4' && !e.address.startsWith('169.254.')) {
+        v4.push(e.address);
+      } else if (e.family === 'IPv6' && e.address.toLowerCase().startsWith('fe80:')) {
+        v6.push(e.address.replace(/%\S+$/, ''));
+      }
+    }
+  }
+  return { v4, v6 };
+}
+
+let mdnsSock4 = null;
+let mdnsJoinedIps = new Set();
+
+function buildMdnsAnswerPacket(queryId, aliasFqdn, wantA, wantAAAA, v4, v6) {
+  const qnBuf = encodeDnsName(aliasFqdn);
+  const ans = [];
+  if (wantA) {
+    for (const ip of v4) {
+      const octets = ip.split('.').map(Number);
+      if (octets.length === 4) {
+        ans.push(Buffer.concat([qnBuf, Buffer.from([0x00, 0x01, 0x80, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x04]), Buffer.from(octets)]));
+      }
+    }
+  }
+  if (wantAAAA) {
+    for (const ip of v6) {
+      const bytes = ipv6ToWireBytes(ip);
+      if (bytes) {
+        ans.push(Buffer.concat([qnBuf, Buffer.from([0x00, 0x1c, 0x80, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x10]), bytes]));
+      }
+    }
+  }
+  if (ans.length === 0) return null;
+  const hdr = Buffer.alloc(12);
+  hdr.writeUInt16BE(queryId, 0);
+  hdr.writeUInt16BE(0x8400, 2);
+  hdr.writeUInt16BE(ans.length, 6);
+  return Buffer.concat([hdr, ...ans]);
+}
+
+function refreshMdnsMemberships() {
+  if (!mdnsSock4) return;
+  const { v4 } = getPhysicalHostIps();
+  for (const ip of v4) {
+    if (!mdnsJoinedIps.has(ip)) {
+      try {
+        mdnsSock4.addMembership('224.0.0.251', ip);
+        mdnsJoinedIps.add(ip);
+      } catch {}
+    }
+  }
+}
+
+function announceMdnsAlias() {
+  if (!mdnsSock4 || !mdnsAliasLabel) return;
+  const osHost = cleanDeviceLabel(os.hostname()).toLowerCase();
+  if (mdnsAliasLabel === osHost) return;
+  refreshMdnsMemberships();
+  const { v4, v6 } = getPhysicalHostIps();
+  const pkt = buildMdnsAnswerPacket(0, `${mdnsAliasLabel}.local`, true, true, v4, v6);
+  if (!pkt) return;
+  for (const ip of v4) {
+    try {
+      mdnsSock4.setMulticastInterface(ip);
+      mdnsSock4.send(pkt, 5353, '224.0.0.251');
+    } catch {}
+  }
+}
+
+function startMdnsResponder() {
+  if (mdnsSock4) return;
+  try {
+    mdnsSock4 = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    mdnsSock4.unref?.();
+    mdnsSock4.on('error', () => {
+      try { mdnsSock4?.close(); } catch {}
+      mdnsSock4 = null;
+      mdnsJoinedIps.clear();
+    });
+    mdnsSock4.on('message', (msg, rinfo) => {
+      if (!mdnsAliasLabel || msg.length < 12 || (msg.readUInt16BE(2) & 0x8000)) return;
+      const aliasFqdn = `${mdnsAliasLabel}.local`;
+      const osHostFqdn = `${cleanDeviceLabel(os.hostname()).toLowerCase()}.local`;
+      if (aliasFqdn === osHostFqdn) return;
+
+      const qd = msg.readUInt16BE(4);
+      let off = 12;
+      let wantA = false;
+      let wantAAAA = false;
+      for (let i = 0; i < qd; i++) {
+        const qn = readDnsWireName(msg, off);
+        if (!qn || qn.nextOffset + 4 > msg.length) return;
+        const qt = msg.readUInt16BE(qn.nextOffset);
+        off = qn.nextOffset + 4;
+        if (qn.name.toLowerCase() === aliasFqdn) {
+          if (qt === 1 || qt === 255) wantA = true;
+          if (qt === 28 || qt === 255) wantAAAA = true;
+        }
+      }
+      if (!wantA && !wantAAAA) return;
+
+      const { v4, v6 } = getPhysicalHostIps();
+      const qid = rinfo.port === 5353 ? 0 : msg.readUInt16BE(0);
+      const pkt = buildMdnsAnswerPacket(qid, aliasFqdn, wantA, wantAAAA, v4, v6);
+      if (!pkt) return;
+      for (const ip of v4) {
+        try {
+          mdnsSock4.setMulticastInterface(ip);
+          mdnsSock4.send(pkt, 5353, '224.0.0.251');
+        } catch {}
+      }
+      if (rinfo.port !== 5353) {
+        try { mdnsSock4.send(pkt, rinfo.port, rinfo.address); } catch {}
+      }
+    });
+    mdnsSock4.bind(5353, () => {
+      announceMdnsAlias();
+    });
+    const t = setInterval(announceMdnsAlias, 45000);
+    t.unref?.();
+  } catch {
+    mdnsSock4 = null;
+  }
+}
+
+startMdnsResponder();
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -1886,8 +2395,18 @@ const server = http.createServer(async (req, res) => {
         port,
         uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
         innertube_ready: ytInstance !== null,
+        mdns_host: mdnsAliasLabel,
         error: ytError || null,
       });
+    }
+
+    if (req.method === 'GET' && path === '/set_mdns') {
+      const next = sanitizeMdnsAlias(reqUrl.searchParams.get('host') || '');
+      if (next) {
+        mdnsAliasLabel = next;
+        announceMdnsAlias();
+      }
+      return sendJson(res, 200, { ok: true, mdns_host: mdnsAliasLabel });
     }
 
     if (req.method === 'POST' && path === '/shutdown') {
@@ -1925,6 +2444,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && path === '/lyrics_pick') {
       return sendJson(res, 200, await handleLyricsPick(reqUrl.searchParams));
+    }
+    if (req.method === 'GET' && path === '/resolve_device') {
+      return sendJson(res, 200, await handleResolveDevice(reqUrl.searchParams));
     }
 
     return sendJson(res, 404, { ok: false, error: 'Not found' });

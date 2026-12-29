@@ -249,7 +249,7 @@ final class QueueEngine
                     WHERE id = :id
                 ")->execute([
                     ':stype' => $sourceType,
-                    ':rby' => Bootstrap::cleanText($actorName, 32) ?: 'Teman',
+                    ':rby' => Bootstrap::cleanText($actorName, 32) ?: 'Device',
                     ':rip' => $actorIp,
                     ':at' => date('c'),
                     ':id' => $existing['id'],
@@ -289,7 +289,7 @@ final class QueueEngine
             ':thumb' => $thumbnail,
             ':stype' => in_array($sourceType, ['request', 'playlist'], true) ? $sourceType : 'request',
             ':pid' => $playlistId,
-            ':rby' => Bootstrap::cleanText($actorName, 32) ?: 'Teman',
+            ':rby' => Bootstrap::cleanText($actorName, 32) ?: 'Device',
             ':rip' => $actorIp,
             ':at' => date('c'),
         ]);
@@ -773,7 +773,7 @@ final class QueueEngine
      */
     public function reorderRequests(
         array $orderedIds,
-        string $actorName = 'Teman',
+        string $actorName = 'Device',
         string $actorIp = '127.0.0.1',
         ?int $movedId = null
     ): bool {
@@ -1249,6 +1249,7 @@ final class QueueEngine
         }
 
         $rows = $stmt->fetchAll();
+        $deviceNames = $this->db->getAllClientDeviceNames();
 
         $totalPlays = 0;
         $totalSkips = 0;
@@ -1350,7 +1351,7 @@ final class QueueEngine
             }
 
             if ($sourceType !== 'autoradio' && $reqBy !== 'Auto-Radio YT Music' && ($outcome === 'played' || $outcome === 'skipped')) {
-                [$actorKey, $actorLabel] = self::resolveRecapActor($reqBy, $reqIp);
+                [$actorKey, $actorLabel] = self::resolveRecapActor($reqBy, $reqIp, (string)($deviceNames[$reqIp] ?? ''));
                 if (!isset($requestersMap[$actorKey])) {
                     $requestersMap[$actorKey] = [
                         'label' => $actorLabel,
@@ -1553,7 +1554,7 @@ final class QueueEngine
         return ltrim($m[3], '0') . ' ' . ($names[$m[2]] ?? $m[2]) . ' ' . $m[1];
     }
 
-    private static function resolveRecapActor(string $requestedBy, string $requestedIp): array
+    private static function resolveRecapActor(string $requestedBy, string $requestedIp, string $detectedDeviceName = ''): array
     {
         $cleanName = trim($requestedBy);
         $lowerName = function_exists('mb_strtolower') ? mb_strtolower($cleanName, 'UTF-8') : strtolower($cleanName);
@@ -1563,9 +1564,15 @@ final class QueueEngine
         if ($requestedIp === '' || NetworkHelper::isLocalhostIp($requestedIp)) {
             return ['ip:host', 'Host PC'];
         }
-        $parts = explode('.', $requestedIp);
-        $suffix = count($parts) === 4 ? ('.' . $parts[3]) : substr($requestedIp, -6);
-        return ['ip:' . $requestedIp, 'Teman (' . $suffix . ')'];
+        $cleanDev = trim($detectedDeviceName);
+        if ($cleanDev !== '') {
+            if (!str_contains($cleanDev, ' (.')) {
+                $devLower = function_exists('mb_strtolower') ? mb_strtolower($cleanDev, 'UTF-8') : strtolower($cleanDev);
+                return ['nick:' . $devLower, $cleanDev];
+            }
+            return ['ip:' . $requestedIp, $cleanDev];
+        }
+        return ['ip:' . $requestedIp, 'Device (' . NetworkHelper::formatIpSuffix($requestedIp) . ')'];
     }
 
     private static function computeRecapVibe(

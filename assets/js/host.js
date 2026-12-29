@@ -83,6 +83,7 @@
         maxPendingInput: document.getElementById('maxPendingInput'),
         voteThresholdInput: document.getElementById('voteThresholdInput'),
         radioBufferInput: document.getElementById('radioBufferInput'),
+        mdnsHostInput: document.getElementById('mdnsHostInput'),
         allowGuestPlaylistChk: document.getElementById('allowGuestPlaylistChk'),
         allowGuestSkipChk: document.getElementById('allowGuestSkipChk'),
         allowGuestControlsChk: document.getElementById('allowGuestControlsChk'),
@@ -134,6 +135,31 @@
     }
 
     // QR Code LAN Setup
+    var lastLanUrlsSig = '';
+    function syncLanUrlOptions(lanUrls) {
+        if (!Array.isArray(lanUrls) || lanUrls.length === 0 || !el.lanUrlSelect) return;
+        var sig = JSON.stringify(lanUrls.map(function (u) { return [u.url, u.adapter, u.ip]; }));
+        if (sig === lastLanUrlsSig) return;
+        var prevVal = el.lanUrlSelect.value;
+        var prevSelectedKind = '';
+        if (el.lanUrlSelect.selectedOptions && el.lanUrlSelect.selectedOptions[0]) {
+            prevSelectedKind = el.lanUrlSelect.selectedOptions[0].dataset.kind || '';
+        }
+        lastLanUrlsSig = sig;
+        el.lanUrlSelect.innerHTML = lanUrls.map(function (item) {
+            var lbl = item.kind === 'mdns'
+                ? ('🌐 ' + item.adapter + ' — ' + item.ip)
+                : (item.adapter + ' — ' + item.ip + (item.virtual ? ' (Virtual)' : ''));
+            return '<option value="' + esc(item.url) + '" data-kind="' + esc(item.kind || 'ip') + '">' + esc(lbl) + '</option>';
+        }).join('');
+        if (prevSelectedKind === 'mdns') {
+            el.lanUrlSelect.selectedIndex = 0;
+        } else if (prevVal && Array.prototype.some.call(el.lanUrlSelect.options, function (o) { return o.value === prevVal; })) {
+            el.lanUrlSelect.value = prevVal;
+        }
+        updateQr();
+    }
+
     function updateQr() {
         var url = el.lanUrlSelect.value;
         el.lanUrlDisplay.value = url;
@@ -496,10 +522,10 @@
                 el.hostSourceBadge.textContent = 'Auto-Radio YT Music';
             } else if (cur.source_type === 'playlist') {
                 el.hostSourceBadge.className = 'badge badge-playlist';
-                el.hostSourceBadge.textContent = 'Playlist • ' + (cur.requested_by || 'Teman');
+                el.hostSourceBadge.textContent = 'Playlist • ' + (cur.requested_by || 'Device');
             } else {
                 el.hostSourceBadge.className = 'badge badge-request';
-                el.hostSourceBadge.textContent = 'Req by ' + (cur.requested_by || 'Teman');
+                el.hostSourceBadge.textContent = 'Req by ' + (cur.requested_by || 'Device');
             }
 
             if (ps.last_error) {
@@ -603,7 +629,7 @@
             var canDragRow = allowDrag && !isRadio;
             var badge = isRadio
                 ? '<span class="badge badge-radio">Auto-Radio</span>'
-                : '<span class="badge badge-request">' + esc(it.requested_by || 'Teman') + '</span>';
+                : '<span class="badge badge-request">' + esc(it.requested_by || 'Device') + '</span>';
             var fb = it.video_id ? ('https://i.ytimg.com/vi/' + encodeURIComponent(it.video_id) + '/hqdefault.jpg') : '';
             return '<div class="track-row" data-id="' + it.id + '"' + (canDragRow ? ' data-draggable="1"' : '') + '>' +
                 (canDragRow ? '<button class="drag-handle" type="button" aria-label="Geser untuk urutkan" title="Geser untuk urutkan">⋮⋮</button>' : '') +
@@ -701,11 +727,15 @@
                 el.maxPendingInput.value = String(s.max_pending_per_ip || 15);
                 el.voteThresholdInput.value = String(s.vote_skip_threshold || 2);
                 el.radioBufferInput.value = String(s.autoradio_buffer_size || 3);
+                if (el.mdnsHostInput) el.mdnsHostInput.value = s.mdns_hostname || 'jdi-pc';
                 el.allowGuestPlaylistChk.checked = !!s.allow_guest_playlist;
                 el.allowGuestSkipChk.checked = !!s.allow_guest_skip;
                 el.allowGuestControlsChk.checked = !!s.allow_guest_controls;
                 el.allowGuestReorderChk.checked = s.allow_guest_reorder !== false;
                 if (el.queueSfxEnabledChk) el.queueSfxEnabledChk.checked = s.queue_sfx_enabled !== false;
+                if (Array.isArray(data.lan_urls)) {
+                    syncLanUrlOptions(data.lan_urls);
+                }
             }
 
             var logs = data.recent_logs || [];
@@ -728,7 +758,7 @@
                 if (newEnqueues.length > 0) {
                     var newest = newEnqueues[0];
                     playQueueSfx(false);
-                    var actor = newest.actor_name || 'Teman';
+                    var actor = newest.actor_name || 'Device';
                     var msg = newest.action_type === 'playlist'
                         ? ('🔊 ' + actor + ' menambahkan playlist: ' + (newest.track_title || ''))
                         : ('🔊 ' + actor + ' menambahkan ke antrean: ' + (newest.track_title || ''));
@@ -799,6 +829,7 @@
             max_pending_per_ip: Number(el.maxPendingInput.value),
             vote_skip_threshold: Number(el.voteThresholdInput.value),
             autoradio_buffer_size: Number(el.radioBufferInput.value),
+            mdns_hostname: el.mdnsHostInput ? el.mdnsHostInput.value.trim() : 'jdi-pc',
             allow_guest_playlist: el.allowGuestPlaylistChk.checked,
             allow_guest_skip: el.allowGuestSkipChk.checked,
             allow_guest_controls: el.allowGuestControlsChk.checked,
@@ -813,6 +844,12 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
+        if (res.settings && el.mdnsHostInput) {
+            el.mdnsHostInput.value = res.settings.mdns_hostname || 'jdi-pc';
+        }
+        if (Array.isArray(res.lan_urls)) {
+            syncLanUrlOptions(res.lan_urls);
+        }
         applySnapshot(res.queue);
         return res;
     }

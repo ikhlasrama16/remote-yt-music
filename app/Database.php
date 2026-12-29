@@ -178,6 +178,17 @@ final class Database
             );
         ");
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_banned_songs_key ON banned_songs (song_key);');
+
+        $this->pdo->exec("
+            CREATE TABLE IF NOT EXISTS client_devices (
+                ip TEXT PRIMARY KEY,
+                lan_name TEXT NOT NULL DEFAULT '',
+                ua_label TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL DEFAULT '',
+                resolved_at INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+        ");
     }
 
     private function seedDefaults(): void
@@ -211,6 +222,7 @@ final class Database
             'queue_sfx_enabled' => '1',
             'vote_skip_threshold' => '2',
             'host_pin_hash' => '',
+            'mdns_hostname' => 'jdi-pc',
             'pear_enabled' => '0',
             'pear_api_url' => 'http://127.0.0.1:26538',
         ];
@@ -291,6 +303,7 @@ final class Database
             'queue_sfx_enabled' => ($map['queue_sfx_enabled'] ?? '1') === '1',
             'vote_skip_threshold' => max(1, min(20, (int)($map['vote_skip_threshold'] ?? 2))),
             'has_host_pin' => ($map['host_pin_hash'] ?? '') !== '',
+            'mdns_hostname' => NetworkHelper::sanitizeHostname((string)($map['mdns_hostname'] ?? 'jdi-pc')) ?: 'jdi-pc',
             'pear_enabled' => ($map['pear_enabled'] ?? '0') === '1',
             'pear_api_url' => (string)($map['pear_api_url'] ?? 'http://127.0.0.1:26538'),
         ];
@@ -408,7 +421,7 @@ final class Database
             VALUES (:name, :ip, :type, :title, :detail, :at)
         ');
         $stmt->execute([
-            ':name' => mb_substr($actorName !== '' ? $actorName : 'Teman', 0, 32, 'UTF-8'),
+            ':name' => mb_substr($actorName !== '' ? $actorName : 'Device', 0, 32, 'UTF-8'),
             ':ip' => $actorIp,
             ':type' => $actionType,
             ':title' => mb_substr($trackTitle, 0, 140, 'UTF-8'),
@@ -464,5 +477,45 @@ final class Database
 
         // Periodically prune expired cache rows.
         $this->pdo->exec('DELETE FROM api_cache WHERE expires_at < ' . (time() - 60));
+    }
+
+    public function getClientDevice(string $ip): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT ip, lan_name, ua_label, display_name, resolved_at, updated_at FROM client_devices WHERE ip = :ip LIMIT 1');
+        $stmt->execute([':ip' => $ip]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
+    public function upsertClientDevice(string $ip, string $lanName, string $uaLabel, string $displayName, int $resolvedAt): void
+    {
+        $stmt = $this->pdo->prepare('
+            INSERT INTO client_devices (ip, lan_name, ua_label, display_name, resolved_at, updated_at)
+            VALUES (:ip, :lan, :ua, :disp, :res_at, :upd)
+            ON CONFLICT(ip) DO UPDATE SET
+                lan_name = excluded.lan_name,
+                ua_label = excluded.ua_label,
+                display_name = excluded.display_name,
+                resolved_at = excluded.resolved_at,
+                updated_at = excluded.updated_at
+        ');
+        $stmt->execute([
+            ':ip' => $ip,
+            ':lan' => mb_substr($lanName, 0, 32, 'UTF-8'),
+            ':ua' => mb_substr($uaLabel, 0, 24, 'UTF-8'),
+            ':disp' => mb_substr($displayName, 0, 32, 'UTF-8'),
+            ':res_at' => $resolvedAt,
+            ':upd' => date('c'),
+        ]);
+    }
+
+    public function getAllClientDeviceNames(): array
+    {
+        $rows = $this->pdo->query("SELECT ip, display_name FROM client_devices WHERE display_name != ''")->fetchAll();
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string)$row['ip']] = (string)$row['display_name'];
+        }
+        return $map;
     }
 }

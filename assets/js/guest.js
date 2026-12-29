@@ -15,6 +15,7 @@
         lastNowThumbVid: '',
         lastQueueSig: '',
         lastLogsSig: '',
+        detectedDeviceName: '',
         queueMutationEpoch: 0,
         playbackAnchor: { baseSec: 0, atMs: 0, isPlaying: false, durationSec: 0 },
         modalPlaylist: null
@@ -105,12 +106,24 @@
     }
 
     function getNickname() {
-        return (el.nicknameInput.value || '').trim() || 'Teman';
+        var val = (el.nicknameInput.value || '').trim();
+        if (!val || val.toLowerCase() === 'teman') return '';
+        return val;
     }
 
-    el.nicknameInput.value = localStorage.getItem('rytm_nickname') || '';
+    var savedNick = (localStorage.getItem('rytm_nickname') || '').trim();
+    if (savedNick.toLowerCase() === 'teman') {
+        savedNick = '';
+        localStorage.removeItem('rytm_nickname');
+    }
+    el.nicknameInput.value = savedNick;
     el.nicknameInput.addEventListener('input', function () {
-        localStorage.setItem('rytm_nickname', el.nicknameInput.value.trim());
+        var val = el.nicknameInput.value.trim();
+        if (!val || val.toLowerCase() === 'teman') {
+            localStorage.removeItem('rytm_nickname');
+        } else {
+            localStorage.setItem('rytm_nickname', val);
+        }
     });
 
     async function apiJson(url, options) {
@@ -163,9 +176,9 @@
             return '<span class="badge badge-radio">Auto-Radio YT Music</span>';
         }
         if (item.source_type === 'playlist') {
-            return '<span class="badge badge-playlist">Playlist • ' + esc(item.requested_by || 'Teman') + '</span>';
+            return '<span class="badge badge-playlist">Playlist • ' + esc(item.requested_by || 'Device') + '</span>';
         }
-        return '<span class="badge badge-request">Req by ' + esc(item.requested_by || 'Teman') + '</span>';
+        return '<span class="badge badge-request">Req by ' + esc(item.requested_by || 'Device') + '</span>';
     }
 
     function renderNowPlaying(q) {
@@ -225,13 +238,13 @@
         el.nowArtist.textContent = cur.artist || 'YouTube Music';
 
         var cls = 'badge badge-request';
-        var label = 'Req by ' + (cur.requested_by || 'Teman');
+        var label = 'Req by ' + (cur.requested_by || 'Device');
         if (cur.source_type === 'autoradio') {
             cls = 'badge badge-radio';
             label = 'Auto-Radio YT Music';
         } else if (cur.source_type === 'playlist') {
             cls = 'badge badge-playlist';
-            label = 'Playlist • ' + (cur.requested_by || 'Teman');
+            label = 'Playlist • ' + (cur.requested_by || 'Device');
         }
         el.nowSourceBadge.className = cls;
         el.nowSourceBadge.textContent = label;
@@ -821,6 +834,10 @@
             state.isHost = !!data.is_host;
             state.hostOnline = !!data.host_online;
             state.settings = data.settings || {};
+            state.detectedDeviceName = String(data.detected_device_name || '');
+            if (el.nicknameInput && state.detectedDeviceName) {
+                el.nicknameInput.placeholder = 'Device: ' + state.detectedDeviceName;
+            }
             if ((data.remaining_cooldown_ms || 0) > 0) {
                 state.cooldownEndMs = Date.now() + data.remaining_cooldown_ms;
             }

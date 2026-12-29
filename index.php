@@ -88,7 +88,7 @@ $isHost = Bootstrap::isHostAuthorized($db);
             </div>
 
             <div style="display:flex;align-items:center;gap:8px;">
-                <input id="nicknameInput" class="input" type="text" maxlength="24" placeholder="Nama kamu..." style="width:155px;padding:7px 11px;font-size:0.84rem;">
+                <input id="nicknameInput" class="input" type="text" maxlength="24" placeholder="Nama / auto device..." title="Kosongkan untuk memakai nama device otomatis, atau ketik nama kamu" style="width:180px;padding:7px 11px;font-size:0.84rem;">
             </div>
         </div>
 

@@ -23,10 +23,15 @@ final class YtmBridge
         return $this->request('GET', '/health', 2);
     }
 
-    public function ensureRunning(): array
+    public function ensureRunning(string $mdnsHost = 'jdi-pc'): array
     {
+        $cleanMdns = NetworkHelper::sanitizeHostname($mdnsHost);
         $health = $this->getHealth();
         if ($health !== null && ($health['ok'] ?? false)) {
+            if ($cleanMdns !== '' && array_key_exists('mdns_host', $health) && $health['mdns_host'] !== $cleanMdns) {
+                $this->syncMdnsHostname($cleanMdns);
+                $health['mdns_host'] = $cleanMdns;
+            }
             return $health;
         }
 
@@ -55,11 +60,13 @@ final class YtmBridge
             $logFile = $this->baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'service.log';
 
             $errFile = $this->baseDir . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'service.err.log';
+            $mdnsArg = $cleanMdns !== '' ? ('--mdns-host=' . $cleanMdns) : '--mdns-host=jdi-pc';
             $psCmd = sprintf(
-                'Start-Process -FilePath %s -ArgumentList %s,%s -WorkingDirectory %s -WindowStyle Hidden -RedirectStandardOutput %s -RedirectStandardError %s',
+                'Start-Process -FilePath %s -ArgumentList %s,%s,%s -WorkingDirectory %s -WindowStyle Hidden -RedirectStandardOutput %s -RedirectStandardError %s',
                 escapeshellarg($nodeExe),
                 escapeshellarg($scriptPath),
                 escapeshellarg('--port=' . self::SERVICE_PORT),
+                escapeshellarg($mdnsArg),
                 escapeshellarg($this->serviceDir),
                 escapeshellarg($logFile),
                 escapeshellarg($errFile)
@@ -94,14 +101,14 @@ final class YtmBridge
         }
     }
 
-    public function restart(): array
+    public function restart(string $mdnsHost = NetworkHelper::DEFAULT_HOSTNAME): array
     {
         $health = $this->getHealth();
         if ($health !== null) {
             $this->request('POST', '/shutdown', 2);
             usleep(350000);
         }
-        return $this->ensureRunning();
+        return $this->ensureRunning($mdnsHost);
     }
 
     public function search(string $query, string $type = 'song', int $limit = 20): array
@@ -237,6 +244,31 @@ final class YtmBridge
         return $res;
     }
 
+    public function syncMdnsHostname(string $host): ?array
+    {
+        $clean = NetworkHelper::sanitizeHostname($host);
+        if ($clean === '') {
+            return null;
+        }
+        return $this->request('GET', '/set_mdns?host=' . rawurlencode($clean), 2, 250);
+    }
+
+    public function resolveDeviceName(string $ip): ?array
+    {
+        $clean = preg_replace('/%\S+$/', '', trim($ip));
+        if ($clean === '' || !filter_var($clean, FILTER_VALIDATE_IP)) {
+            return null;
+        }
+        $res = $this->request('GET', '/resolve_device?ip=' . rawurlencode($clean), 3, 250);
+        if ($res === null || !($res['ok'] ?? false)) {
+            return null;
+        }
+        return [
+            'name' => trim((string)($res['name'] ?? '')),
+            'source' => trim((string)($res['source'] ?? '')),
+        ];
+    }
+
     public function pushToPearDesktop(string $pearBaseUrl, string $videoId): bool
     {
         $base = rtrim($pearBaseUrl, '/');
@@ -304,14 +336,14 @@ final class YtmBridge
         return $bestPath !== '' ? $bestPath : 'node';
     }
 
-    private function request(string $method, string $path, int $timeoutSec = 10): ?array
+    private function request(string $method, string $path, int $timeoutSec = 10, int $connectTimeoutMs = 2000): ?array
     {
         $url = 'http://' . self::SERVICE_HOST . ':' . self::SERVICE_PORT . $path;
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST => $method,
-            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_CONNECTTIMEOUT_MS => max(50, $connectTimeoutMs),
             CURLOPT_TIMEOUT => $timeoutSec,
         ]);
         if ($method === 'POST') {

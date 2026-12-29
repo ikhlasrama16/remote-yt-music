@@ -11,7 +11,8 @@ use App\NetworkHelper;
 $db = new Database(Bootstrap::baseDir());
 $isAuthorized = Bootstrap::isHostAuthorized($db);
 $hasHostPin = $db->getRawSetting('host_pin_hash', '') !== '';
-$lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/');
+$hostSettings = $db->getSettings();
+$lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/', (string)($hostSettings['mdns_hostname'] ?? NetworkHelper::DEFAULT_HOSTNAME));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -141,11 +142,16 @@ $lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/');
                             <div id="qrBox" class="qr-box"></div>
                             <div style="flex:1;min-width:200px;">
                                 <div class="field-row">
-                                    <label class="field-label" for="lanUrlSelect"><span>Pilih IP Jaringan</span></label>
+                                    <label class="field-label" for="lanUrlSelect"><span>Pilih Alamat / IP Jaringan</span></label>
                                     <select id="lanUrlSelect" class="select">
                                         <?php foreach ($lanUrls as $item): ?>
-                                            <option value="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>">
-                                                <?= htmlspecialchars($item['adapter'] . ' — ' . $item['ip'] . ($item['virtual'] ? ' (Virtual)' : ''), ENT_QUOTES, 'UTF-8') ?>
+                                            <?php
+                                                $labelText = ($item['kind'] ?? 'ip') === 'mdns'
+                                                    ? ('🌐 ' . $item['adapter'] . ' — ' . $item['ip'])
+                                                    : ($item['adapter'] . ' — ' . $item['ip'] . ($item['virtual'] ? ' (Virtual)' : ''));
+                                            ?>
+                                            <option value="<?= htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') ?>" data-kind="<?= htmlspecialchars((string)($item['kind'] ?? 'ip'), ENT_QUOTES, 'UTF-8') ?>">
+                                                <?= htmlspecialchars($labelText, ENT_QUOTES, 'UTF-8') ?>
                                             </option>
                                         <?php endforeach; ?>
                                         <?php if (empty($lanUrls)): ?>
@@ -158,7 +164,7 @@ $lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/');
                                     <button id="copyLanUrlBtn" class="btn btn-primary btn-sm" type="button">Copy</button>
                                 </div>
                                 <p style="font-size:0.78rem;color:var(--muted);margin:9px 0 0;">
-                                    Scan QR Code atau buka link di atas dari HP/PC teman yang satu Wi-Fi/LAN.
+                                    Scan QR Code atau buka link di atas dari HP/PC teman satu Wi-Fi/LAN. Alamat <strong>.local</strong> tetap sama walau IP PC berubah (jika diblokir Wi-Fi, pilih IP Ethernet/Wi-Fi).
                                 </p>
                             </div>
                         </div>
@@ -268,6 +274,14 @@ $lanUrls = NetworkHelper::getLanUrls('/remote-yt-music/');
                             <label class="field-label" for="radioBufferInput"><span>Preview Radio</span></label>
                             <input id="radioBufferInput" class="input" type="number" min="1" max="10" value="3">
                         </div>
+                    </div>
+
+                    <div class="field-row">
+                        <label class="field-label" for="mdnsHostInput">
+                            <span>Hostname .local (Anti Ganti IP)</span>
+                            <span style="font-size:0.74rem;color:var(--muted);">contoh: jdi-pc → jdi-pc.local</span>
+                        </label>
+                        <input id="mdnsHostInput" class="input" type="text" maxlength="32" value="<?= htmlspecialchars((string)($hostSettings['mdns_hostname'] ?? 'jdi-pc'), ENT_QUOTES, 'UTF-8') ?>" placeholder="jdi-pc">
                     </div>
 
                     <div style="display:flex;flex-wrap:wrap;gap:14px;margin:6px 0 12px;font-size:0.84rem;">
