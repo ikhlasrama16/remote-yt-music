@@ -1,0 +1,263 @@
+/*
+ * Remote YT Music - Motion & Choreography System
+ * GPU-composited animations (transform, opacity).
+ * Supports Cross-Document View Transitions (@view-transition) for index.php <-> host.php
+ * and Directional View Transitions + Staggered Cascades for tab/section switches,
+ * while strictly respecting prefers-reduced-motion: reduce.
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+/* Persistent shell elements stay anchored during cross-document transitions */
+.ui-shell-sidebar {
+  view-transition-name: ui-sidebar-shell;
+}
+
+.ui-player-dock {
+  view-transition-name: ui-player-dock-shell;
+}
+
+.ui-shell-main {
+  view-transition-name: ui-main-stage;
+}
+
+/* Non-motion color/border feedback remains enabled regardless of motion preference */
+.ui-interactive {
+  transition:
+    background-color var(--dur-micro) var(--ease-standard),
+    border-color var(--dur-micro) var(--ease-standard),
+    color var(--dur-micro) var(--ease-standard);
+}
+
+/* Keyframes */
+@keyframes ui-dock-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-page-out-left {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-32px, 0, 0) scale(0.985);
+  }
+}
+
+@keyframes ui-page-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(44px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-page-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0) scale(0.985);
+  }
+}
+
+@keyframes ui-page-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-view-wipe-in {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-view-wipe-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-32px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-card-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--move-y-md), 0) scale(var(--scale-card-enter));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-queue-slide {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--move-x-queue), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--move-y-sm), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-section-arrive {
+  0% {
+    transform: translate3d(0, 6px, 0);
+    border-color: var(--accent-teal-bright);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    border-color: var(--border-subtle);
+  }
+}
+
+@keyframes ui-play-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ui-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Spatial motion opt-in (keeps final state intact when reduced motion is active) */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-interactive {
+    transition:
+      transform var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-micro) var(--ease-standard),
+      border-color var(--dur-micro) var(--ease-standard),
+      color var(--dur-micro) var(--ease-standard);
+  }
+
+  .ui-interactive:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(var(--scale-btn-press));
+  }
+
+  .ui-player-dock[data-state="entering"] {
+    animation: ui-dock-enter var(--dur-dock) var(--ease-standard) both;
+  }
+
+  .ui-player-dock[data-state="entering"] .ui-play-primary {
+    animation: ui-play-pop 220ms var(--ease-spring-soft) 120ms both;
+  }
+
+  /* Directional View Enter for Tabs */
+  .ui-view-enter {
+    animation: ui-view-wipe-in 340ms var(--ease-emphasized) both;
+  }
+
+  .ui-view-enter[data-direction="backward"] {
+    animation-name: ui-view-wipe-back;
+  }
+
+  .ui-animate-card {
+    animation: ui-card-pop var(--dur-base) var(--ease-standard) both;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger-card));
+  }
+
+  .ui-animate-queue-row {
+    animation: ui-queue-slide var(--dur-base) var(--ease-standard) both;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger-row));
+  }
+
+  .ui-animate-fade-up {
+    animation: ui-fade-up 320ms var(--ease-standard) both;
+    animation-delay: calc(min(var(--i, 0), 7) * var(--stagger-meta));
+  }
+
+  .ui-section-arrive {
+    animation: ui-section-arrive 520ms var(--ease-standard) both;
+  }
+
+  .ui-skeleton {
+    animation: ui-skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+
+  /* Cross-Document View Transitions: persistent sidebar & dock stay anchored */
+  ::view-transition-group(ui-sidebar-shell),
+  ::view-transition-group(ui-player-dock-shell) {
+    animation-duration: 280ms;
+    animation-timing-function: var(--ease-standard);
+  }
+
+  ::view-transition-old(ui-main-stage) {
+    animation: ui-page-out-left 280ms var(--ease-exit) both;
+  }
+
+  ::view-transition-new(ui-main-stage) {
+    animation: ui-page-in-right 380ms var(--ease-emphasized) both;
+  }
+
+  html:active-view-transition-type(backward)::view-transition-old(ui-main-stage) {
+    animation: ui-page-out-right 280ms var(--ease-exit) both;
+  }
+
+  html:active-view-transition-type(backward)::view-transition-new(ui-main-stage) {
+    animation: ui-page-in-left 380ms var(--ease-emphasized) both;
+  }
+}
+
+/* Explicit View Transition guard for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

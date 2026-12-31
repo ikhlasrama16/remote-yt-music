@@ -1,0 +1,218 @@
+/*
+ * Global Component: TopActionBar (.ui-topbar)
+ * Search pill input, identity/status chip, tier badge, and circular icon actions.
+ */
+
+.ui-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--topbar-height);
+}
+
+.ui-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-icon-btn.ui-menu-btn {
+  display: none;
+}
+
+/* Search Pill */
+.ui-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 486px;
+  height: 48px;
+  background: var(--bg-input);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  transition:
+    border-color var(--dur-micro) var(--ease-standard),
+    box-shadow var(--dur-micro) var(--ease-standard);
+}
+
+.ui-search:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px rgba(140, 224, 214, 0.2);
+}
+
+.ui-search-input {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.ui-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ui-search-submit {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ui-search-submit:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Right Action Cluster */
+.ui-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.ui-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ui-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ui-identity-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ui-identity-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+/* Reusable Status / Tier Badge */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.35;
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ui-badge--teal {
+  background: var(--bg-badge-teal);
+  color: var(--accent-teal-soft);
+}
+
+.ui-badge--online {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+}
+
+.ui-badge--offline {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.ui-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Circular Icon Button (44x44 tap target) */
+.ui-icon-btn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.ui-icon-btn:hover {
+  background: var(--bg-surface-active);
+  border-color: var(--border-glass);
+}
+
+.ui-icon-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.ui-icon-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.ui-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (max-width: 767px) {
+  .ui-topbar {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .ui-icon-btn.ui-menu-btn {
+    display: inline-flex;
+  }
+
+  .ui-identity-meta {
+    display: none;
+  }
+
+  .ui-search {
+    max-width: none;
+    height: var(--tap-min);
+  }
+}

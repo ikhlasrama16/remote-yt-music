@@ -210,7 +210,7 @@
             state.playbackAnchor = { baseSec: 0, atMs: Date.now(), isPlaying: false, durationSec: 0 };
             if (el.guestLyricsBtn) el.guestLyricsBtn.disabled = true;
             el.nowTitle.textContent = 'Belum ada lagu diputar';
-            el.nowArtist.textContent = 'Cari lagu atau tempel link YouTube Music untuk mulai';
+            el.nowArtist.textContent = 'Cari lagu atau tempel link di atas';
             el.nowSourceBadge.outerHTML = '<span id="nowSourceBadge" class="badge">Standby</span>';
             el.nowSourceBadge = document.getElementById('nowSourceBadge');
             el.nowStateBadge.textContent = 'Idle';
@@ -360,7 +360,7 @@
             same_vibe: 'Genre & Feel Sama',
             last_request: 'Feel Request Terakhir',
             artist_radio: 'Artis Sejenis',
-            ai_curator: '✨ AI Curator (Groq)',
+            ai_curator: 'AI Curator (Groq)',
             locked: 'Terkunci'
         };
         var modeText = modeLabels[ps.autoradio_mode] || 'Genre & Feel Sama';
@@ -368,9 +368,9 @@
             ? (seed.title ? (modeText + ': ' + seed.title) : ('Aktif (' + modeText + ')'))
             : 'Nonaktif';
         el.autoradioList.innerHTML = !ps.autoradio_enabled
-            ? '<div class="empty-box">Auto-Radio sedang dimatikan oleh Host.</div>'
+            ? '<div class="empty-box">Auto-Radio nonaktif.</div>'
             : (radios.length === 0
-                ? '<div class="empty-box">Menyiapkan rekomendasi Auto-Radio YT Music...</div>'
+                ? '<div class="empty-box">Menyiapkan Auto-Radio...</div>'
                 : radios.map(function (it) {
                     return '<div class="track-row">' +
                         thumbTag(it.thumbnail_url, it.video_id, 'track-thumb') +
@@ -464,11 +464,11 @@
 
     function updateSearchPlaceholder() {
         if (state.searchType === 'lyrics') {
-            el.searchInput.placeholder = 'Ketik potongan lirik lagu... (contoh: bila nanti saatnya telah tiba)';
+            el.searchInput.placeholder = 'Ketik potongan lirik lagu...';
         } else if (state.searchType === 'ai') {
-            el.searchInput.placeholder = 'Ceritakan mood/vibe atau lagu yang lupa judulnya... (contoh: indie hujan sore santai)';
+            el.searchInput.placeholder = 'Tulis mood atau deskripsi lagu...';
         } else {
-            el.searchInput.placeholder = 'Cari lagu, artis, atau tempel link YouTube / YT Music / Playlist...';
+            el.searchInput.placeholder = 'Cari lagu, artis, atau link YouTube...';
         }
     }
 
@@ -486,7 +486,7 @@
 
         var bannerHtml = '';
         if (meta && meta.mode === 'ai_dj' && meta.summary) {
-            var aiTag = meta.ai_mode === 'guess' ? '✨ Tebakan AI DJ' : '✨ Racikan AI DJ';
+            var aiTag = meta.ai_mode === 'guess' ? 'Tebakan AI DJ' : 'Rekomendasi AI DJ';
             bannerHtml = '<div style="padding:10px 12px;margin-bottom:10px;border-radius:10px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.32);font-size:0.84rem;">' +
                 '<strong style="color:#93c5fd;">' + aiTag + ':</strong> ' + esc(meta.summary) +
             '</div>';
@@ -514,7 +514,7 @@
                     '<span class="track-lyric-quote">“' + highlightLyricSnippet(item.lyricSnippet, query) + '”</span>' +
                 '</div>';
             } else if (item.ai_reason) {
-                snippetHtml = '<div style="font-size:0.74rem;color:#93c5fd;margin-top:3px;">✨ ' + esc(item.ai_reason) + '</div>';
+                snippetHtml = '<div style="font-size:0.74rem;color:#93c5fd;margin-top:3px;">' + esc(item.ai_reason) + '</div>';
             }
 
             return '<div class="track-row">' +
@@ -537,7 +537,7 @@
             (state.searchType === 'lyrics'
                 ? '🎤 Mencari lagu &amp; mencocokkan lirik...'
                 : (state.searchType === 'ai'
-                    ? '✨ AI DJ sedang meracik rekomendasi sesuai mood &amp; selera ruangan...'
+                    ? 'AI DJ sedang mencari rekomendasi...'
                     : 'Mencari di YouTube Music...')) +
         '</div>';
 
@@ -559,7 +559,7 @@
                 if (data.playlist_id) {
                     var extra = document.createElement('div');
                     extra.style.marginTop = '8px';
-                    extra.innerHTML = '<button class="btn btn-blue btn-sm open-pl-btn" type="button" data-pl="' + esc(data.playlist_id) + '">Link ini juga memuat Playlist/Mix — Buka Playlist</button>';
+                    extra.innerHTML = '<button class="btn btn-blue btn-sm open-pl-btn" type="button" data-pl="' + esc(data.playlist_id) + '">Link memuat Playlist/Mix: Buka Playlist</button>';
                     el.searchResults.appendChild(extra);
                 }
             } else {
@@ -588,15 +588,15 @@
         if (el.searchInput.value.trim()) {
             doSearch();
         } else if (state.searchType === 'lyrics') {
-            el.searchResults.innerHTML = '<div class="empty-box">🎤 Ketik sepenggal lirik lagu yang kamu ingat di atas, kami akan mencarikan lagunya dan mencocokkan liriknya!</div>';
+            el.searchResults.innerHTML = '<div class="empty-box">Ketik potongan lirik di atas untuk mencari lagunya.</div>';
         } else if (state.searchType === 'ai') {
-            el.searchResults.innerHTML = '<div class="empty-box">✨ Ketik suasana/mood (misal: <em>"lagu indie hujan sore santai"</em>) atau deskripsi lagu yang lupa judulnya, lalu tekan <strong>Cari</strong>!</div>';
+            el.searchResults.innerHTML = '<div class="empty-box">Tulis suasana atau deskripsi lagu di atas, lalu tekan <strong>Cari</strong>.</div>';
         }
     });
 
     async function loadExplore(forceRefresh) {
         el.refreshExploreBtn.disabled = true;
-        el.exploreContainer.innerHTML = '<div class="empty-box">Memuat rekomendasi YouTube Music...</div>';
+        el.exploreContainer.innerHTML = '<div class="empty-box">Memuat katalog...</div>';
         try {
             var qs = 'api.php?action=explore&mood=' + encodeURIComponent(state.exploreMood || 'for_you')
                 + (forceRefresh ? '&refresh=1' : '');
@@ -605,7 +605,7 @@
             state.lastExploreNowVid = (state.lastQueue && state.lastQueue.current) ? String(state.lastQueue.current.video_id || '') : '';
             var sections = data.sections || [];
             if (sections.length === 0) {
-                el.exploreContainer.innerHTML = '<div class="empty-box">Tidak ada konten Explore untuk kategori ini saat ini.</div>';
+                el.exploreContainer.innerHTML = '<div class="empty-box">Belum ada lagu untuk kategori ini.</div>';
                 return;
             }
             el.exploreContainer.innerHTML = sections.map(function (sec) {
@@ -615,7 +615,7 @@
                     if (isPl) {
                         btn = '<button class="btn btn-blue btn-sm open-pl-btn" type="button" data-pl="' + esc(item.playlistId) + '">Lihat Playlist</button>';
                     } else if (item.queue_status === 'banned') {
-                        btn = '<span class="badge badge-banned">🚫 Di-Ban</span>';
+                        btn = '<span class="badge badge-banned">Di-Ban</span>';
                     } else if (item.queue_status === 'playing') {
                         btn = '<span class="badge badge-request">Sedang Diputar</span>';
                     } else if (item.queue_status === 'pending') {
@@ -624,7 +624,7 @@
                         btn = '<button class="btn btn-primary btn-sm add-track-btn" type="button" data-track=\'' + esc(JSON.stringify(item)) + '\'>+ Antrekan</button>';
                     }
                     var reasonHtml = (!isPl && item.taste_reason)
-                        ? '<div style="font-size:0.71rem;color:#93c5fd;margin-bottom:5px;">✨ ' + esc(item.taste_reason) + '</div>'
+                        ? '<div class="explore-card-reason">' + esc(item.taste_reason) + '</div>'
                         : '';
                     return '<div class="explore-card">' +
                         thumbTag(item.thumbnail || '', item.videoId, '') +

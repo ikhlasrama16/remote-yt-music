@@ -1,0 +1,146 @@
+/*
+ * Global Component: MediaCard (.ui-media-card) & QueueRow (.ui-queue-row)
+ * Ambient-tinted square artwork cards and interactive queue/tracklist rows.
+ */
+
+.ui-card-shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(172px, 194px);
+  gap: var(--space-4);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.ui-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: var(--space-4);
+}
+
+/* Ambient-Tinted Track Card */
+.ui-media-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    180deg,
+    var(--card-tint-top, #272a34) 0%,
+    var(--card-tint-bottom, #181b22) 100%
+  );
+  color: var(--text-primary);
+  text-align: center;
+  text-decoration: none;
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-media-card:hover {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+.ui-media-card-art {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  background: var(--bg-input);
+}
+
+.ui-media-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.ui-media-card-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-media-card-artist {
+  font-size: var(--text-xs);
+  color: rgba(255, 255, 255, 0.78);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Preset Ambient Tint Modifiers (Matches Reference Palette Variety) */
+.ui-media-card[data-tint="ember"] {
+  --card-tint-top: #9d3a1f;
+  --card-tint-bottom: #4b1d12;
+}
+
+.ui-media-card[data-tint="teal"] {
+  --card-tint-top: #136f65;
+  --card-tint-bottom: #0c3b36;
+}
+
+.ui-media-card[data-tint="cobalt"] {
+  --card-tint-top: #28367a;
+  --card-tint-bottom: #141a3d;
+}
+
+.ui-media-card[data-tint="amber"] {
+  --card-tint-top: #8f5616;
+  --card-tint-bottom: #45280a;
+}
+
+.ui-media-card[data-tint="slate"] {
+  --card-tint-top: #2f5b67;
+  --card-tint-bottom: #172e35;
+}
+
+/* Queue / Tracklist Row (Zero-CLS Active Highlight) */
+.ui-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ui-queue-row {
+  display: grid;
+  grid-template-columns: auto 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.ui-queue-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ui-queue-row.is-playing,
+.ui-queue-row[aria-current="true"] {
+  background: var(--bg-surface-active);
+  border-color: var(--border-glass);
+}
+
+.ui-queue-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--bg-input);
+}
+
+@media (max-width: 767px) {
+  .ui-card-shelf {
+    grid-auto-columns: minmax(148px, 164px);
+    gap: var(--space-3);
+  }
+}

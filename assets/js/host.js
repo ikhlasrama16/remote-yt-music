@@ -148,8 +148,8 @@
         lastLanUrlsSig = sig;
         el.lanUrlSelect.innerHTML = lanUrls.map(function (item) {
             var lbl = item.kind === 'mdns'
-                ? ('🌐 ' + item.adapter + ' — ' + item.ip)
-                : (item.adapter + ' — ' + item.ip + (item.virtual ? ' (Virtual)' : ''));
+                ? (item.adapter + ' - ' + item.ip)
+                : (item.adapter + ' - ' + item.ip + (item.virtual ? ' (Virtual)' : ''));
             return '<option value="' + esc(item.url) + '" data-kind="' + esc(item.kind || 'ip') + '">' + esc(lbl) + '</option>';
         }).join('');
         if (prevSelectedKind === 'mdns') {
@@ -266,7 +266,7 @@
                 playPromise.catch(function () {
                     stopSfxDucking();
                     if (isManualTest) {
-                        showToast('Audio ditahan browser — klik banner aktifkan speaker dulu.', true);
+                        showToast('Audio ditahan browser. Klik banner aktifkan speaker dulu.', true);
                     }
                 });
             }
@@ -364,6 +364,7 @@
         if (event.data === YT.PlayerState.ENDED) {
             advanceTrack(true);
         } else if (event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.PAUSED) {
+            document.documentElement.dataset.hostPlaying = event.data === YT.PlayerState.PLAYING ? '1' : '0';
             if (event.data === YT.PlayerState.PLAYING) applyAudioVolume();
             syncPlaybackNow();
         }
@@ -382,7 +383,7 @@
                 })
             });
             if (res.recovered) {
-                showToast('Embed diblokir — otomatis dialihkan ke versi alternatif!');
+                showToast('Embed diblokir. Otomatis dialihkan ke versi alternatif.');
             } else {
                 showToast('Lagu dilewati karena error pemutaran (' + event.data + ')', true);
             }
@@ -507,7 +508,7 @@
             el.hostSourceBadge.className = 'badge';
             el.hostSourceBadge.textContent = 'Standby';
             el.hostTrackTitle.textContent = 'Belum ada lagu diputar';
-            el.hostTrackArtist.textContent = 'Tambahkan lagu dari halaman tamu atau refresh Auto-Radio';
+            el.hostTrackArtist.textContent = 'Tambah lagu dari halaman tamu atau aktifkan Auto-Radio.';
             el.hostErrorHint.style.display = 'none';
             el.hostElapsed.textContent = '0:00';
             el.hostDuration.textContent = '0:00';
@@ -563,10 +564,10 @@
         }
         if (el.radioSeedSummary) {
             if (seed.title) {
-                var label = seed.title + (seed.artist ? ' — ' + seed.artist : '');
+                var label = seed.title + (seed.artist ? ' - ' + seed.artist : '');
                 el.radioSeedSummary.textContent = (isLocked ? '[Dikunci] ' : '') + label;
             } else {
-                el.radioSeedSummary.textContent = 'Belum ada lagu (otomatis mengikuti lagu pertama nanti)';
+                el.radioSeedSummary.textContent = 'Belum ada lagu (ikut lagu pertama)';
             }
         }
     }
@@ -681,7 +682,7 @@
 
     function syncMuteUi() {
         el.panicMuteBtn.classList.toggle('is-muted', mutedState);
-        el.panicMuteBtn.textContent = mutedState ? 'UNMUTE SPEAKER PC (MUTE)' : 'MUTE SPEAKER PC (ESC)';
+        el.panicMuteBtn.textContent = mutedState ? 'Unmute Speaker (Mute)' : 'Mute Speaker (Esc)';
     }
 
     async function loadHostInfo(populateInputs) {
@@ -712,7 +713,7 @@
             } else {
                 el.serviceStatusPill.className = 'pill';
                 el.serviceStatusText.textContent = 'Service Standby';
-                el.serviceDetailText.textContent = 'Service otomatis menyala saat pencarian / Auto-Radio dipanggil.' + aiStatus;
+                el.serviceDetailText.textContent = 'Aktif otomatis saat pencarian atau radio dipakai.' + aiStatus;
             }
 
             if (populateInputs && !settingsPopulated) {
@@ -792,6 +793,7 @@
         try {
             var st = player.getPlayerState();
             var playing = st === YT.PlayerState.PLAYING;
+            document.documentElement.dataset.hostPlaying = playing ? '1' : '0';
             var curTime = Number(player.getCurrentTime() || 0);
             var durSec = Math.round(Number(player.getDuration() || 0));
             await apiJson('api.php?action=player_sync', {
@@ -1036,7 +1038,7 @@
         await saveAllSettings({
             autoradio_mode: 'locked',
             autoradio_seed_video_id: currentTrackMeta.video_id,
-            autoradio_seed_label: currentTrackMeta.title + (currentTrackMeta.artist ? ' — ' + currentTrackMeta.artist : '')
+            autoradio_seed_label: currentTrackMeta.title + (currentTrackMeta.artist ? ' - ' + currentTrackMeta.artist : '')
         });
         showToast('Radio dikunci ke feel: ' + currentTrackMeta.title);
     });

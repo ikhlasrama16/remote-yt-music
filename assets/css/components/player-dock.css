@@ -1,0 +1,279 @@
+/*
+ * Global Component: BottomPlayerBar (.ui-player-dock)
+ * Full-width fixed playback dock with 3-column layout: Track Meta, Transport+Scrubber, Utilities.
+ */
+
+.ui-player-dock {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: var(--player-height);
+  background: var(--bg-player);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-player);
+  z-index: var(--z-player);
+}
+
+.ui-player-dock-inner {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(300px, 2.2fr) minmax(150px, 1fr);
+  align-items: center;
+  gap: var(--space-5);
+  height: 100%;
+  max-width: 1680px;
+  margin-inline: auto;
+  padding: 0 var(--space-6);
+}
+
+/* Left: Track Info */
+.ui-player-track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ui-player-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--bg-input);
+  flex-shrink: 0;
+}
+
+.ui-player-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ui-player-title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-player-artist {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Center: Transport + Scrubber */
+.ui-player-center {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.ui-player-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.ui-transport-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-transport-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ui-transport-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-play-primary {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--player-play-bg);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-play-primary:hover:not(:disabled) {
+  background: var(--player-play-bg-hover);
+}
+
+.ui-play-primary svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Progress Scrubber */
+.ui-scrubber-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ui-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--scrubber-fill) 0%,
+    var(--scrubber-fill) var(--progress-pct, 0%),
+    var(--scrubber-track) var(--progress-pct, 0%),
+    var(--scrubber-track) 100%
+  );
+  outline: none;
+}
+
+.ui-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--scrubber-fill);
+  box-shadow: 0 0 0 4px var(--scrubber-thumb-halo);
+}
+
+.ui-scrubber::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--scrubber-fill);
+  box-shadow: 0 0 0 4px var(--scrubber-thumb-halo);
+}
+
+.ui-scrubber-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Right: Utility Controls */
+.ui-player-utils {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ui-util-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-util-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.ui-util-btn[aria-pressed="true"],
+.ui-util-btn.is-active {
+  color: var(--accent-teal-bright);
+}
+
+.ui-util-btn[aria-pressed="true"]::after,
+.ui-util-btn.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.ui-util-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Mobile Reflow (R-03): Compact 72px dock with top hairline progress */
+@media (max-width: 767px) {
+  .ui-player-dock {
+    height: var(--player-height-mobile);
+  }
+
+  .ui-player-dock-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    padding: 0 var(--space-4);
+  }
+
+  .ui-player-thumb {
+    width: 42px;
+    height: 42px;
+  }
+
+  .ui-scrubber-wrap {
+    position: absolute;
+    inset: 0 0 auto 0;
+    gap: 0;
+  }
+
+  .ui-scrubber {
+    height: 3px;
+    border-radius: 0;
+  }
+
+  .ui-scrubber::-webkit-slider-thumb {
+    width: 8px;
+    height: 8px;
+    box-shadow: none;
+  }
+
+  .ui-scrubber::-moz-range-thumb {
+    width: 8px;
+    height: 8px;
+    box-shadow: none;
+  }
+
+  .ui-scrubber-times,
+  .ui-player-utils {
+    display: none;
+  }
+
+  .ui-player-center {
+    gap: var(--space-2);
+  }
+
+  .ui-play-primary {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+}
