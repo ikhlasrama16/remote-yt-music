@@ -1,0 +1,212 @@
+/*
+ * Global Component: AppSidebar (.ui-sidebar)
+ * Floating dark obsidian panel with brand header, primary nav, collapsible list, and footer slot.
+ */
+
+.ui-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6) var(--space-4);
+  gap: var(--space-5);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.ui-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-inline: var(--space-2);
+}
+
+.ui-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--accent-brand);
+  text-decoration: none;
+  font-size: var(--text-brand);
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+}
+
+.ui-brand-mark {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-brand);
+  flex-shrink: 0;
+}
+
+.ui-icon-btn.ui-sidebar-close {
+  display: none;
+}
+
+/* Primary Navigation */
+.ui-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ui-nav-item {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-body);
+  font-weight: 500;
+  text-align: left;
+}
+
+.ui-nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.ui-nav-item[aria-current="page"],
+.ui-nav-item[aria-selected="true"],
+.ui-nav-item.is-active {
+  background: var(--bg-surface-active);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ui-nav-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.ui-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-nav-count {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Collapsible Playlist / Group Section */
+.ui-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ui-sidebar-group-toggle {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-body);
+  font-weight: 500;
+  text-align: left;
+}
+
+.ui-sidebar-group-toggle:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ui-sidebar-chevron {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-sidebar-group-toggle[aria-expanded="false"] .ui-sidebar-chevron {
+  transform: rotate(180deg);
+}
+
+.ui-sidebar-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--space-2);
+}
+
+.ui-sidebar-sublist[hidden] {
+  display: none;
+}
+
+.ui-sidebar-subitem {
+  width: 100%;
+  min-height: 42px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  text-align: left;
+}
+
+.ui-sidebar-subitem:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.ui-sidebar-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-input);
+}
+
+/* Footer Slot */
+.ui-sidebar-footer {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+@media (max-width: 767px) {
+  .ui-icon-btn.ui-sidebar-close {
+    display: inline-flex;
+  }
+}

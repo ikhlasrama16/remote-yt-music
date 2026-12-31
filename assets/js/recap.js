@@ -45,17 +45,28 @@
         }));
     }
 
-    function trackActionHtml(item) {
+    var ICONS = {
+        play: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.5 5.5l11 6.5-11 6.5V5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+        share: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="16.8" cy="7.2" r="1" fill="currentColor"/></svg>',
+        refresh: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        chevron: '<svg viewBox="0 0 24 24" class="ui-select-chevron" aria-hidden="true" focusable="false"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        close: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+    };
+
+    function trackActionHtml(item, isPrimary) {
         if (item.queue_status === 'banned') {
-            return '<span class="badge badge-banned">🚫 Di-Ban</span>';
+            return '<span class="recap-status-pill recap-status-pill--banned">Di-Ban</span>';
         }
         if (item.queue_status === 'playing') {
-            return '<span class="badge badge-request">Sedang Diputar</span>';
+            return '<span class="recap-status-pill recap-status-pill--playing">Sedang Diputar</span>';
         }
         if (item.queue_status === 'pending') {
-            return '<span class="badge badge-playlist">Di Antrean</span>';
+            return '<span class="recap-status-pill recap-status-pill--queued">✓ Di Antrean</span>';
         }
-        return '<button class="btn btn-primary btn-sm recap-enqueue-btn" type="button" data-track=\'' + trackPayloadAttr(item) + '\'>+ Putar Lagi</button>';
+        var cls = isPrimary
+            ? 'ui-btn ui-btn--primary ui-btn--sm recap-enqueue-btn'
+            : 'ui-btn ui-btn--sm recap-enqueue-btn';
+        return '<button class="' + cls + '" type="button" data-track=\'' + trackPayloadAttr(item) + '\'>+ Putar Lagi</button>';
     }
 
     // Shared Wrapped Story modal singleton
@@ -72,15 +83,15 @@
                 '<div class="recap-story-topbar">' +
                     '<span class="recap-story-label"></span>' +
                     '<div style="display:flex;align-items:center;gap:8px;">' +
-                        '<button class="btn btn-sm btn-blue recap-story-ig-btn" type="button">📲 Story IG</button>' +
-                        '<button class="recap-story-close" type="button" aria-label="Tutup Story">✕</button>' +
+                        '<button class="ui-btn ui-btn--sm recap-story-ig-btn" type="button">' + ICONS.share + '<span>Story IG</span></button>' +
+                        '<button class="recap-story-close" type="button" aria-label="Tutup Story">' + ICONS.close + '</button>' +
                     '</div>' +
                 '</div>' +
                 '<div class="recap-story-stage"></div>' +
                 '<div class="recap-story-nav">' +
-                    '<button class="btn btn-sm recap-story-prev" type="button">‹ Sebelumnya</button>' +
+                    '<button class="ui-btn ui-btn--sm recap-story-prev" type="button">Sebelumnya</button>' +
                     '<span class="recap-story-step">1 / 5</span>' +
-                    '<button class="btn btn-primary btn-sm recap-story-next" type="button">Lanjut ›</button>' +
+                    '<button class="ui-btn ui-btn--primary ui-btn--sm recap-story-next" type="button">Lanjut</button>' +
                 '</div>' +
             '</div>';
         document.body.appendChild(overlay);
@@ -126,7 +137,7 @@
             stageEl.innerHTML = s.html;
             stepEl.textContent = (state.idx + 1) + ' / ' + state.slides.length;
             prevBtn.disabled = state.idx === 0;
-            nextBtn.textContent = state.idx === state.slides.length - 1 ? 'Selesai ✓' : 'Lanjut ›';
+            nextBtn.textContent = state.idx === state.slides.length - 1 ? 'Selesai' : 'Lanjut';
 
             stopTimer();
             state.timer = setInterval(function () {
@@ -346,9 +357,8 @@
             var months = recap.months || [];
             return renderHeader(recap, months) +
                 '<div class="empty-box" style="padding:32px 18px;">' +
-                    '<div style="font-size:1.5rem;margin-bottom:6px;">🎧</div>' +
                     '<strong>Belum ada lagu selesai diputar di periode ' + esc(recap.selected_month_label) + '.</strong>' +
-                    '<div style="margin-top:6px;">Putar lagu atau pilih bulan lain di dropdown di atas untuk melihat statistik Recap!</div>' +
+                    '<div style="margin-top:6px;">Putar lagu atau pilih bulan lain di atas untuk melihat statistik Recap.</div>' +
                 '</div>';
         }
 
@@ -374,13 +384,16 @@
                         '<h2 class="recap-hero-title">' + esc(vibe.title || 'Recap Musik Ruangan') + '</h2>' +
                         '<p class="recap-hero-desc">' + esc(vibe.desc || '') + '</p>' +
                     '</div>' +
-                    '<span class="badge recap-vibe-badge">' + esc(vibe.badge || 'Recap') + '</span>' +
+                    '<span class="recap-vibe-badge">' + esc(vibe.badge || 'Recap') + '</span>' +
                 '</div>' +
                 '<div class="recap-controls">' +
-                    '<select class="select recap-month-select" aria-label="Pilih periode Recap">' + opts + '</select>' +
-                    '<button class="btn btn-primary recap-story-btn" type="button"' + ((sum.total_plays || 0) === 0 ? ' disabled' : '') + '>▶ Putar Wrapped Story</button>' +
-                    '<button class="btn btn-blue recap-ig-btn" type="button"' + ((sum.total_plays || 0) === 0 ? ' disabled' : '') + '>📲 Story IG</button>' +
-                    '<button class="btn btn-sm recap-refresh-btn" type="button" title="Muat ulang Recap">↻ Muat Ulang</button>' +
+                    '<div class="ui-select-wrap recap-select-wrap">' +
+                        '<select class="ui-select recap-month-select" aria-label="Pilih periode Recap">' + opts + '</select>' +
+                        ICONS.chevron +
+                    '</div>' +
+                    '<button class="ui-btn ui-btn--primary recap-story-btn" type="button"' + ((sum.total_plays || 0) === 0 ? ' disabled' : '') + '>' + ICONS.play + '<span>Putar Wrapped Story</span></button>' +
+                    '<button class="ui-btn recap-ig-btn" type="button"' + ((sum.total_plays || 0) === 0 ? ' disabled' : '') + '>' + ICONS.share + '<span>Story IG</span></button>' +
+                    '<button class="ui-btn recap-refresh-btn" type="button" title="Muat ulang Recap">' + ICONS.refresh + '<span>Muat Ulang</span></button>' +
                 '</div>' +
             '</div>';
         }
@@ -418,7 +431,7 @@
                 '</div>' +
                 '<div class="recap-stat-card">' +
                     '<div class="recap-stat-label">Artis &amp; Sumber</div>' +
-                    '<div class="recap-stat-val">' + esc(sum.unique_artists) + ' <span style="font-size:0.78rem;font-weight:600;color:var(--muted);">artis</span></div>' +
+                    '<div class="recap-stat-val">' + esc(sum.unique_artists) + ' <span class="recap-stat-unit">artis</span></div>' +
                     '<div class="recap-stat-sub">' + esc(sum.request_plays) + ' request • ' + esc(sum.autoradio_plays) + ' radio</div>' +
                 '</div>' +
                 '<div class="recap-stat-card">' +
@@ -432,66 +445,68 @@
                 '<div class="recap-spotlight">' +
                     thumbImg(top1.thumbnail_url, top1.video_id, 'recap-spotlight-thumb') +
                     '<div class="recap-spotlight-meta">' +
-                        '<div class="recap-eyebrow" style="color:#fda4af;">#1 TOP SONG • DIPUTAR ' + esc(top1.plays) + 'X</div>' +
+                        '<div class="recap-eyebrow recap-spotlight-eyebrow">#1 TOP SONG • DIPUTAR ' + esc(top1.plays) + 'X</div>' +
                         '<div class="recap-spotlight-title">' + esc(top1.title) + '</div>' +
                         '<div class="recap-spotlight-artist">' + esc(top1.artist || 'YouTube Music') + (top1.total_duration_sec > 0 ? ' • ' + esc(fmtDurationWords(top1.total_duration_sec)) : '') + '</div>' +
                     '</div>' +
-                    '<div class="track-actions">' + trackActionHtml(top1) + '</div>' +
+                    '<div class="track-actions">' + trackActionHtml(top1, true) + '</div>' +
                 '</div>'
             ) : '';
 
-            var topSongsHtml = '<div class="card" style="margin-bottom:14px;">' +
+            var topSongsHtml = '<div class="card" style="margin-bottom:16px;">' +
                 '<div class="card-title">' +
                     '<span>Top Lagu ' + esc(recap.selected_month_label) + '</span>' +
-                    '<span style="font-size:0.78rem;color:var(--muted);">Top ' + songs.length + '</span>' +
+                    '<span style="font-size:0.78rem;color:var(--text-muted);">Top ' + songs.length + '</span>' +
                 '</div>' +
                 spotlightHtml +
                 '<div class="track-list">' +
                 songs.map(function (it, idx) {
-                    var medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : String(idx + 1)));
+                    var rankCls = idx === 0 ? 'recap-rank is-top' : 'recap-rank';
                     return '<div class="track-row">' +
-                        '<span class="queue-rank">' + medal + '</span>' +
+                        '<span class="' + rankCls + '">' + (idx + 1) + '</span>' +
                         thumbImg(it.thumbnail_url, it.video_id, 'track-thumb') +
                         '<div class="track-info">' +
                             '<div class="track-title">' + esc(it.title) + '</div>' +
                             '<div class="track-sub">' + esc(it.artist || 'YouTube Music') + '</div>' +
                         '</div>' +
-                        '<span class="badge badge-request">' + esc(it.plays) + 'x</span>' +
-                        '<div class="track-actions">' + trackActionHtml(it) + '</div>' +
+                        '<span class="recap-count-pill">' + esc(it.plays) + 'x</span>' +
+                        '<div class="track-actions">' + trackActionHtml(it, false) + '</div>' +
                     '</div>';
                 }).join('') +
                 '</div>' +
             '</div>';
 
             var topArtistsHtml = '<div class="card">' +
-                '<div class="card-title"><span>Top Artis</span><span style="font-size:0.76rem;color:var(--muted);">Paling sering terdengar</span></div>' +
+                '<div class="card-title"><span>Top Artis</span><span style="font-size:0.76rem;color:var(--text-muted);">Paling sering diputar</span></div>' +
                 (artists.length === 0
                     ? '<div class="empty-box">Belum ada data artis.</div>'
                     : '<div class="track-list">' + artists.map(function (ar, idx) {
+                        var rankCls = idx === 0 ? 'recap-rank is-top' : 'recap-rank';
                         return '<div class="track-row">' +
-                            '<span class="queue-rank">' + (idx + 1) + '</span>' +
+                            '<span class="' + rankCls + '">' + (idx + 1) + '</span>' +
                             thumbImg(ar.thumbnail_url, '', 'track-thumb') +
                             '<div class="track-info">' +
                                 '<div class="track-title">' + esc(ar.artist) + '</div>' +
                                 '<div class="track-sub">' + esc(ar.unique_tracks) + ' lagu' + (ar.top_song ? ' • Top: ' + esc(ar.top_song) : '') + '</div>' +
                             '</div>' +
-                            '<span class="badge badge-blue">' + esc(ar.plays) + 'x</span>' +
+                            '<span class="recap-count-pill">' + esc(ar.plays) + 'x</span>' +
                         '</div>';
                     }).join('') + '</div>') +
             '</div>';
 
             var topDjsHtml = '<div class="card">' +
-                '<div class="card-title"><span>DJ Sesi Ini (Top Request)</span><span style="font-size:0.76rem;color:var(--muted);">Kontributor lagu</span></div>' +
+                '<div class="card-title"><span>Top Request</span><span style="font-size:0.76rem;color:var(--text-muted);">Kontributor lagu</span></div>' +
                 (requesters.length === 0
                     ? '<div class="empty-box">Belum ada request manual pada periode ini.</div>'
                     : '<div class="track-list">' + requesters.map(function (rq, idx) {
+                        var rankCls = idx === 0 ? 'recap-rank is-top' : 'recap-rank';
                         return '<div class="track-row">' +
-                            '<span class="queue-rank">' + (idx === 0 ? '👑' : (idx + 1)) + '</span>' +
+                            '<span class="' + rankCls + '">' + (idx + 1) + '</span>' +
                             '<div class="track-info">' +
                                 '<div class="track-title">' + esc(rq.label) + '</div>' +
                                 '<div class="track-sub">' + esc(rq.played) + ' diputar' + (rq.skipped > 0 ? ' • ' + esc(rq.skipped) + ' skip' : '') + (rq.top_song ? ' • Favorit: ' + esc(rq.top_song) : '') + '</div>' +
                             '</div>' +
-                            '<span class="badge badge-playlist">' + esc(rq.requests) + ' req</span>' +
+                            '<span class="recap-count-pill">' + esc(rq.requests) + ' req</span>' +
                         '</div>';
                     }).join('') + '</div>') +
             '</div>';
@@ -531,7 +546,7 @@
                                 '<div class="track-title">' + esc(sk.title) + '</div>' +
                                 '<div class="track-sub">' + esc(sk.artist || 'YouTube Music') + '</div>' +
                             '</div>' +
-                            '<span class="badge" style="border-color:rgba(239,68,68,0.4);color:#fecaca;">' + esc(sk.skips) + 'x skip</span>' +
+                            '<span class="recap-count-pill recap-count-pill--danger">' + esc(sk.skips) + 'x skip</span>' +
                         '</div>';
                     }).join('') + '</div>' +
                 '</div>'

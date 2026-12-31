@@ -1,0 +1,107 @@
+/*
+ * Global Component: SectionHeader & FilterPillBar (.ui-section-head, .ui-pill-bar)
+ * Outlined filter chips with WCAG AA teal active fill and pager chevrons.
+ */
+
+.ui-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.ui-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ui-section-title {
+  margin: 0;
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-primary);
+}
+
+.ui-section-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ui-pager-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-pager-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.ui-pager-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Horizontal Filter Pill Strip */
+.ui-pill-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 2px 0;
+}
+
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-pill);
+  background: var(--bg-pill-idle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.ui-pill:hover {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.ui-pill[aria-pressed="true"],
+.ui-pill[aria-selected="true"],
+.ui-pill.is-active {
+  background: var(--accent-teal);
+  border-color: var(--accent-teal);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .ui-pill {
+    min-height: var(--tap-min);
+    padding: 0 var(--space-4);
+  }
+
+  .ui-pager-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+}

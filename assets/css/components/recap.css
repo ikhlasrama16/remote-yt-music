@@ -1,0 +1,354 @@
+/*
+ * Global Component: Recap Sesi & Wrapped Story (.recap-hero, .recap-stats-grid, .recap-spotlight, .recap-story-overlay)
+ * Harmonized with DESIGN.md obsidian canvas, brand orange (#F86A08), and interactive teal (#147E71).
+ */
+
+/* Obsidian Editorial Recap Hero */
+.ui-app .recap-hero {
+  position: relative;
+  padding: var(--space-6);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-glass);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(20, 126, 113, 0.18), transparent 48%),
+    radial-gradient(circle at 92% 15%, rgba(248, 106, 8, 0.12), transparent 44%),
+    var(--bg-sidebar);
+  overflow: hidden;
+}
+
+.ui-app .recap-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.ui-app .recap-eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-teal-bright);
+  margin-bottom: 6px;
+}
+
+.ui-app .recap-hero-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+}
+
+.ui-app .recap-hero-desc {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 56ch;
+}
+
+.ui-app .recap-vibe-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ui-app .recap-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-5);
+}
+
+.ui-app .recap-select-wrap {
+  width: auto;
+  min-width: 196px;
+}
+
+.ui-app .recap-month-select {
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  border-radius: var(--radius-pill);
+}
+
+/* 4-Column Stat Grid */
+.ui-app .recap-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.ui-app .recap-stat-card {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-subtle);
+  transition: border-color var(--dur-micro) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-app .recap-stat-card:hover {
+  border-color: var(--border-glass);
+}
+
+.ui-app .recap-stat-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ui-app .recap-stat-val {
+  margin-top: 6px;
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-app .recap-stat-unit {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ui-app .recap-stat-sub {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* #1 Top Song Spotlight */
+.ui-app .recap-spotlight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-glass);
+  background:
+    linear-gradient(135deg, rgba(248, 106, 8, 0.14) 0%, rgba(24, 27, 34, 0.94) 55%, rgba(20, 126, 113, 0.12) 100%);
+}
+
+.ui-app .recap-spotlight-thumb {
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  background: var(--bg-input);
+  border: 1px solid var(--border-glass);
+  flex-shrink: 0;
+}
+
+.ui-app .recap-spotlight-meta {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.ui-app .recap-spotlight-eyebrow {
+  color: #fdba74;
+}
+
+.ui-app .recap-spotlight-title {
+  font-size: var(--text-body);
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-app .recap-spotlight-artist {
+  margin-top: 3px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Rank Badges & Count Pills */
+.ui-app .recap-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.ui-app .recap-rank.is-top {
+  background: rgba(248, 106, 8, 0.18);
+  border: 1px solid rgba(248, 106, 8, 0.45);
+  color: #fdba74;
+}
+
+.ui-app .recap-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-badge-teal);
+  border: 1px solid rgba(97, 158, 151, 0.32);
+  color: var(--accent-teal-bright);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-app .recap-count-pill--danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #fecaca;
+}
+
+.ui-app .recap-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ui-app .recap-status-pill--playing {
+  background: #ffffff;
+  color: var(--bg-canvas);
+}
+
+.ui-app .recap-status-pill--queued {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  color: var(--text-secondary);
+}
+
+.ui-app .recap-status-pill--banned {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+}
+
+/* Track Rows inside Recap */
+.ui-app #guestRecapContainer .track-row,
+.ui-app #hostRecapContainer .track-row {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  transition: background-color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard);
+}
+
+.ui-app #guestRecapContainer .track-row:hover,
+.ui-app #hostRecapContainer .track-row:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--border-glass);
+}
+
+.ui-app .recap-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+/* Hourly Activity Bar Chart */
+.ui-app .recap-hours-chart {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  height: 112px;
+  padding: var(--space-3) 0 var(--space-1);
+}
+
+.ui-app .recap-hour-bar {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: rgba(20, 126, 113, 0.48);
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+
+.ui-app .recap-hour-bar.is-peak {
+  background: var(--accent-brand);
+}
+
+.ui-app .recap-hour-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-app .recap-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+
+.ui-app .recap-meta-pills .badge {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: var(--text-2xs);
+}
+
+/* Wrapped Story Modal harmonized with Obsidian + Ambient Tints */
+.recap-story-frame {
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-hero-center);
+}
+
+.recap-story-frame.theme-1 { background: linear-gradient(155deg, #0c3b36 0%, #141925 58%, #0c0e15 100%); }
+.recap-story-frame.theme-2 { background: linear-gradient(155deg, #5c2414 0%, #191822 58%, #0c0e15 100%); }
+.recap-story-frame.theme-3 { background: linear-gradient(155deg, #1a2752 0%, #141824 58%, #0c0e15 100%); }
+.recap-story-frame.theme-4 { background: linear-gradient(155deg, #52320d 0%, #181a22 58%, #0c0e15 100%); }
+.recap-story-frame.theme-5 { background: linear-gradient(155deg, #173842 0%, #151924 58%, #0c0e15 100%); }
+
+@media (max-width: 900px) {
+  .ui-app .recap-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ui-app .recap-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .ui-app .recap-hero {
+    padding: var(--space-4);
+  }
+
+  .ui-app .recap-select-wrap {
+    width: 100%;
+  }
+
+  .ui-app .recap-spotlight {
+    align-items: flex-start;
+  }
+}

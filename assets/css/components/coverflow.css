@@ -1,0 +1,180 @@
+/*
+ * Global Component: HeroCoverflow (.ui-coverflow)
+ * 5-slot symmetrical stacked album showcase with single frosted play button accent (R-10).
+ */
+
+.ui-coverflow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(220px, 26vw, 316px);
+  padding: var(--space-1) 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.ui-coverflow-track {
+  position: relative;
+  width: clamp(210px, 24vw, 304px);
+  aspect-ratio: 1 / 1.04;
+}
+
+.ui-coverflow-slide {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-glass);
+  transform-origin: center center;
+  transition:
+    transform var(--dur-view) var(--ease-emphasized),
+    opacity var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard);
+}
+
+.ui-coverflow-slide[data-slot="0"] {
+  z-index: var(--z-hero-center);
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  box-shadow: var(--shadow-hero-center);
+}
+
+.ui-coverflow-slide[data-slot="-1"] {
+  z-index: var(--z-hero-mid);
+  transform: translate3d(-46%, 0, 0) scale(0.84);
+  opacity: 0.78;
+  box-shadow: var(--shadow-hero-side);
+}
+
+.ui-coverflow-slide[data-slot="1"] {
+  z-index: var(--z-hero-mid);
+  transform: translate3d(46%, 0, 0) scale(0.84);
+  opacity: 0.78;
+  box-shadow: var(--shadow-hero-side);
+}
+
+.ui-coverflow-slide[data-slot="-2"] {
+  z-index: var(--z-hero-far);
+  transform: translate3d(-86%, 0, 0) scale(0.7);
+  opacity: 0.48;
+}
+
+.ui-coverflow-slide[data-slot="2"] {
+  z-index: var(--z-hero-far);
+  transform: translate3d(86%, 0, 0) scale(0.7);
+  opacity: 0.48;
+}
+
+.ui-coverflow-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Scrim guarantees WCAG AA legibility over any bright album cover */
+.ui-coverflow-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: linear-gradient(
+    to top,
+    rgba(12, 14, 21, 0.9) 0%,
+    rgba(12, 14, 21, 0.38) 46%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-standard);
+}
+
+.ui-coverflow-slide[data-slot="0"] .ui-coverflow-overlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ui-coverflow-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ui-coverflow-title {
+  margin: 0;
+  font-size: var(--text-hero-title);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-coverflow-artist {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Single glass accent play trigger (R-10 compliant) */
+.ui-coverflow-play {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ui-coverflow-play:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.ui-coverflow-play svg {
+  width: 22px;
+  height: 22px;
+}
+
+@media (max-width: 1199px) {
+  .ui-coverflow-slide[data-slot="-2"],
+  .ui-coverflow-slide[data-slot="2"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .ui-coverflow {
+    min-height: 250px;
+  }
+
+  .ui-coverflow-track {
+    width: min(82vw, 310px);
+  }
+
+  .ui-coverflow-slide[data-slot="-1"] {
+    transform: translate3d(-24%, 0, 0) scale(0.88);
+    opacity: 0.45;
+  }
+
+  .ui-coverflow-slide[data-slot="1"] {
+    transform: translate3d(24%, 0, 0) scale(0.88);
+    opacity: 0.45;
+  }
+}

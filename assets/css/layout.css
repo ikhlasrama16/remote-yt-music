@@ -1,0 +1,102 @@
+/*
+ * Remote YT Music - Global App Shell Layout
+ * 3-zone structure: Floating Sidebar + Scrollable Main Stage + Docked Bottom Player Bar.
+ */
+
+.ui-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  gap: var(--space-7);
+  min-height: 100dvh;
+  padding: var(--shell-padding);
+  padding-bottom: calc(var(--player-height) + var(--space-6));
+  max-width: 1680px;
+  margin-inline: auto;
+}
+
+.ui-shell-sidebar {
+  position: sticky;
+  top: var(--shell-padding);
+  height: calc(100dvh - var(--player-height) - (var(--shell-padding) * 2));
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-shell-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ui-view-stage {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  view-transition-name: ui-view-stage;
+}
+
+/* Mobile drawer backdrop */
+.ui-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--bg-overlay);
+  z-index: var(--z-drawer-backdrop);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.ui-drawer-backdrop[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Tablet breakpoint: compact rail or collapsible drawer */
+@media (max-width: 1199px) {
+  .ui-shell {
+    gap: var(--space-5);
+    padding: var(--space-4);
+    padding-bottom: calc(var(--player-height) + var(--space-5));
+  }
+
+  .ui-shell-sidebar {
+    top: var(--space-4);
+    height: calc(100dvh - var(--player-height) - (var(--space-4) * 2));
+  }
+}
+
+/* Mobile breakpoint: single-column + slide-over sidebar drawer (R-03) */
+@media (max-width: 767px) {
+  .ui-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-3);
+    padding-bottom: calc(var(--player-height-mobile) + var(--space-5));
+  }
+
+  .ui-shell-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(82vw, 300px);
+    height: 100dvh;
+    z-index: var(--z-drawer);
+    transform: translate3d(-105%, 0, 0);
+    transition: transform var(--dur-base) var(--ease-emphasized);
+    padding: var(--space-3);
+  }
+
+  .ui-shell-sidebar[data-open="true"] {
+    transform: translate3d(0, 0, 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-shell-sidebar {
+      transition: none;
+    }
+  }
+}
