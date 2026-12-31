@@ -2259,6 +2259,7 @@ function getPhysicalHostIps() {
 
 let mdnsSock4 = null;
 let mdnsJoinedIps = new Set();
+let mdnsTimer = null;
 
 function buildMdnsAnswerPacket(queryId, aliasFqdn, wantA, wantAAAA, v4, v6) {
   const qnBuf = encodeDnsName(aliasFqdn);
@@ -2290,6 +2291,13 @@ function buildMdnsAnswerPacket(queryId, aliasFqdn, wantA, wantAAAA, v4, v6) {
 function refreshMdnsMemberships() {
   if (!mdnsSock4) return;
   const { v4 } = getPhysicalHostIps();
+  const activeSet = new Set(v4);
+  for (const oldIp of [...mdnsJoinedIps]) {
+    if (!activeSet.has(oldIp)) {
+      try { mdnsSock4.dropMembership('224.0.0.251', oldIp); } catch {}
+      mdnsJoinedIps.delete(oldIp);
+    }
+  }
   for (const ip of v4) {
     if (!mdnsJoinedIps.has(ip)) {
       try {
@@ -2301,7 +2309,11 @@ function refreshMdnsMemberships() {
 }
 
 function announceMdnsAlias() {
-  if (!mdnsSock4 || !mdnsAliasLabel) return;
+  if (!mdnsAliasLabel) return;
+  if (!mdnsSock4) {
+    startMdnsResponder();
+    return;
+  }
   const osHost = cleanDeviceLabel(os.hostname()).toLowerCase();
   if (mdnsAliasLabel === osHost) return;
   refreshMdnsMemberships();
@@ -2317,6 +2329,10 @@ function announceMdnsAlias() {
 }
 
 function startMdnsResponder() {
+  if (!mdnsTimer) {
+    mdnsTimer = setInterval(announceMdnsAlias, 20000);
+    mdnsTimer.unref?.();
+  }
   if (mdnsSock4) return;
   try {
     mdnsSock4 = dgram.createSocket({ type: 'udp4', reuseAddr: true });
@@ -2365,8 +2381,6 @@ function startMdnsResponder() {
     mdnsSock4.bind(5353, () => {
       announceMdnsAlias();
     });
-    const t = setInterval(announceMdnsAlias, 45000);
-    t.unref?.();
   } catch {
     mdnsSock4 = null;
   }
